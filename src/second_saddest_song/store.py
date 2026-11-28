@@ -12,10 +12,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from second_saddest_song import spotify
-from second_saddest_song.ranking import Snapshot
+from second_saddest_song import reccobeats, spotify
+from second_saddest_song.model import Snapshot
 
-SOURCES = ("spotify",)
+SOURCES = ("spotify", "reccobeats")
 
 
 class MissingData(LookupError):
@@ -57,6 +57,13 @@ class RawStore:
         ).fetchone()
         return None if row is None else json.loads(row[0])
 
+    def bodies(self, source: str) -> list[dict[str, Any]]:
+        """Todas as respostas guardadas de uma fonte, em ordem de recurso."""
+        rows = self._db.execute(
+            f"SELECT body FROM {_table(source)} ORDER BY resource"
+        ).fetchall()
+        return [json.loads(row[0]) for row in rows]
+
     def put(self, source: str, resource: str, body: dict[str, Any]) -> None:
         self._db.execute(
             f"INSERT OR REPLACE INTO {_table(source)} (resource, fetched_at, body) "
@@ -84,4 +91,9 @@ def load_snapshot(store: RawStore, artist_id: str) -> Snapshot:
             )
         return body
 
-    return Snapshot(tracks=tuple(spotify.walk_catalogue(cached, artist_id)))
+    return Snapshot(
+        tracks=tuple(spotify.walk_catalogue(cached, artist_id)),
+        musical_attributes=tuple(
+            reccobeats.musical_attributes(store.bodies(reccobeats.SOURCE))
+        ),
+    )

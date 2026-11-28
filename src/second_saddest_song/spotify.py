@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from second_saddest_song.config import SpotifyCredentials
-from second_saddest_song.ranking import Track
+from second_saddest_song.model import Track
+from second_saddest_song.retry import RetryingSender
 
 if TYPE_CHECKING:
     from second_saddest_song.store import RawStore
@@ -22,10 +23,6 @@ API_BASE = "https://api.spotify.com/v1/"
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 INCLUDE_GROUPS = "album,single,compilation,appears_on"
 PAGE_LIMIT = 10
-
-MAX_ATTEMPTS = 6
-BACKOFF_BASE_SECONDS = 1.0
-BACKOFF_MAX_SECONDS = 60.0
 
 Get = Callable[[str], dict[str, Any]]
 """Recebe um recurso relativo à API (ex.: `tracks/<id>`) e devolve o JSON."""
@@ -100,77 +97,45 @@ class SpotifyClient:
     ) -> None:
         self._credentials = credentials
         self._http = http or httpx.Client(timeout=30.0)
-        self._sleep = sleep
+        self._sender = RetryingSender(sleep=sleep)
         self._token: str | None = None
-        self.requests_made = 0
+
+    @property
+    def requests_made(self) -> int:
+        return self._sender.requests_made
 
     def close(self) -> None:
         self._http.close()
 
     def get(self, resource: str) -> dict[str, Any]:
-        def send() -> httpx.Response:
+        def request() -> httpx.Response:
             return self._http.get(
                 API_BASE + resource,
                 headers={"Authorization": f"Bearer {self._access_token()}"},
             )
 
-        body: dict[str, Any] = self._send(send).json()
+        body: dict[str, Any] = self._sender.send(
+            request, retry_once_if=self._renew_token_if_expired
+        ).json()
         return body
+
+    def _renew_token_if_expired(self, response: httpx.Response) -> bool:
+        if response.status_code != 401:
+            return False
+        self._token = None  # pede outro token na próxima tentativa
+        return True
 
     def _access_token(self) -> str:
         if self._token is None:
-            response = self._send(
+            response = self._sender.send(
                 lambda: self._http.post(
                     TOKEN_URL,
                     data={"grant_type": "client_credentials"},
                     auth=(self._credentials.client_id, self._credentials.client_secret),
-                ),
-                authenticated=False,
+                )
             )
             self._token = response.json()["access_token"]
         return self._token
-
-    def _send(
-        self, send: Callable[[], httpx.Response], authenticated: bool = True
-    ) -> httpx.Response:
-        refreshed_token = False
-        for attempt in range(MAX_ATTEMPTS):
-            last_attempt = attempt == MAX_ATTEMPTS - 1
-            try:
-                self.requests_made += 1
-                response = send()
-            except httpx.TransportError:
-                if last_attempt:
-                    raise
-                self._sleep(_backoff(attempt))
-                continue
-
-            if response.status_code == 401 and authenticated and not refreshed_token:
-                self._token = None  # token expirado: pede outro e tenta de novo
-                refreshed_token = True
-                continue
-            if response.status_code == 429 or response.status_code >= 500:
-                if last_attempt:
-                    response.raise_for_status()
-                self._sleep(_retry_after(response) or _backoff(attempt))
-                continue
-            response.raise_for_status()
-            return response
-        raise RuntimeError("Spotify: tentativas esgotadas")
-
-
-def _backoff(attempt: int) -> float:
-    return min(BACKOFF_BASE_SECONDS * 2.0**attempt, BACKOFF_MAX_SECONDS)
-
-
-def _retry_after(response: httpx.Response) -> float | None:
-    value = response.headers.get("Retry-After")
-    if value is None:
-        return None
-    try:
-        return max(float(value), 0.0)
-    except ValueError:
-        return None
 
 
 def fetch_catalogue(

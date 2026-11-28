@@ -1,4 +1,5 @@
-"""CLI: `sss fetch` coleta, `sss report` gera o relatório sem rede, `sss run` faz os dois."""
+"""CLI: `sss fetch` coleta (Spotify e ReccoBeats), `sss report` gera o relatório sem rede,
+`sss run` faz os dois."""
 
 from __future__ import annotations
 
@@ -8,7 +9,7 @@ from collections.abc import Sequence
 
 import httpx
 
-from second_saddest_song import config, spotify
+from second_saddest_song import config, reccobeats, spotify
 from second_saddest_song.ranking import build_ranking
 from second_saddest_song.report import render_report
 from second_saddest_song.store import MissingData, RawStore, load_snapshot
@@ -18,16 +19,32 @@ def _classifier_not_wired(_stanza: str) -> float:
     raise NotImplementedError("O Lyrical Signal ainda não foi implementado.")
 
 
-def fetch(refresh: bool) -> None:
-    credentials = config.spotify_credentials()
+FETCH_SOURCES = ("spotify", "reccobeats")
+
+
+def fetch(refresh: Sequence[str]) -> None:
+    """Coleta todas as fontes; as fontes em `refresh` são buscadas de novo."""
     with RawStore.open(config.DB_PATH) as store:
+        # As credenciais só são lidas se o Spotify precisar ir à rede.
         tracks, requests = spotify.fetch_catalogue(
             store,
-            lambda: spotify.SpotifyClient(credentials),
+            lambda: spotify.SpotifyClient(config.spotify_credentials()),
             config.ARTIST_ID,
-            refresh=refresh,
+            refresh="spotify" in refresh,
         )
-    print(f"Spotify: {tracks} Tracks no SQLite ({requests} requisições de rede).")
+        print(f"Spotify: {tracks} Tracks no SQLite ({requests} requisições de rede).")
+
+        snapshot = load_snapshot(store, config.ARTIST_ID)
+        covered, requests = reccobeats.fetch_audio_features(
+            store,
+            snapshot.tracks,
+            reccobeats.ReccoBeatsClient,
+            refresh="reccobeats" in refresh,
+        )
+        print(
+            f"ReccoBeats: {covered} de {len(snapshot.tracks)} Tracks com atributos "
+            f"({requests} requisições de rede)."
+        )
 
 
 def report() -> None:
@@ -46,17 +63,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sss", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    refresh_help = "busca tudo de novo na rede, mesmo o que já está no SQLite"
-    fetch_parser = commands.add_parser("fetch", help="coleta o Catalogue no Spotify")
-    fetch_parser.add_argument("--refresh", action="store_true", help=refresh_help)
+    def add_refresh(command: argparse.ArgumentParser) -> None:
+        command.add_argument(
+            "--refresh",
+            nargs="*",
+            choices=FETCH_SOURCES,
+            metavar="FONTE",
+            default=None,
+            help=(
+                "busca de novo na rede, mesmo o que já está no SQLite; sem FONTE, "
+                f"todas ({', '.join(FETCH_SOURCES)})"
+            ),
+        )
+
+    add_refresh(commands.add_parser("fetch", help="coleta o Spotify e a ReccoBeats"))
     commands.add_parser("report", help="gera o report.md só a partir do SQLite")
-    run_parser = commands.add_parser("run", help="coleta e depois gera o report.md")
-    run_parser.add_argument("--refresh", action="store_true", help=refresh_help)
+    add_refresh(commands.add_parser("run", help="coleta e depois gera o report.md"))
 
     args = parser.parse_args(argv)
     try:
         if args.command in ("fetch", "run"):
-            fetch(refresh=args.refresh)
+            refresh = args.refresh
+            fetch(refresh=() if refresh is None else (refresh or FETCH_SOURCES))
         if args.command in ("report", "run"):
             report()
     except (config.MissingCredentials, MissingData) as error:
@@ -65,7 +93,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except httpx.HTTPStatusError as error:
         response = error.response
         print(
-            f"erro: Spotify respondeu {response.status_code} em {error.request.url}: "
+            f"erro: {error.request.url.host} respondeu {response.status_code} "
+            f"em {error.request.url}: "
             f"{response.text[:300]}",
             file=sys.stderr,
         )

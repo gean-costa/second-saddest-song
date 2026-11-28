@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from second_saddest_song.config import ARTIST_NAME
-from second_saddest_song.model import Era, Exclusion, ExclusionReason, Song, Track
+from second_saddest_song.model import Era, Exclusion, ExclusionReason, Song, Track, isrc_key
 
 # A primeira gravação com Emily Armstrong ("The Emptiness Machine") saiu nesta data.
 # Toda inédita da época do Chester ("Lost", "Friendly Fire") foi lançada antes dela,
@@ -51,10 +51,6 @@ def grouping_title(title: str) -> str:
     """A chave de agrupamento: o título da Song sem diferenças de caixa e espaços."""
     text = display_title(title).casefold().replace("’", "'")
     return re.sub(r"\s+", " ", text).strip()
-
-
-def _isrc_key(track: Track) -> str | None:
-    return track.isrc.strip().upper() if track.isrc else None
 
 
 def _release_sort_key(track: Track) -> tuple[str, int, str]:
@@ -133,7 +129,7 @@ def build_catalogue(tracks: Iterable[Track]) -> Catalogue:
     # descreve o lançamento (outro artista, Collision Course) não se propaga.
     inherited: dict[str, ExclusionReason] = {}
     for track in tracks:
-        reason, isrc = own_reasons[track.id], _isrc_key(track)
+        reason, isrc = own_reasons[track.id], isrc_key(track.isrc)
         if reason is None or isrc is None or not reason.describes_recording:
             continue
         current = inherited.get(isrc)
@@ -143,7 +139,7 @@ def build_catalogue(tracks: Iterable[Track]) -> Catalogue:
     exclusions: list[Exclusion] = []
     included: list[Track] = []
     for track in tracks:
-        isrc = _isrc_key(track)
+        isrc = isrc_key(track.isrc)
         reason = own_reasons[track.id] or (inherited.get(isrc) if isrc else None)
         if reason is None:
             included.append(track)
@@ -173,7 +169,7 @@ def _group_into_songs(tracks: Sequence[Track]) -> list[list[Track]]:
         return key
 
     def song_keys(track: Track) -> list[str]:
-        isrc = _isrc_key(track)
+        isrc = isrc_key(track.isrc)
         return [f"title:{grouping_title(track.title)}"] + ([f"isrc:{isrc}"] if isrc else [])
 
     for track in tracks:

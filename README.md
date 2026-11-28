@@ -74,7 +74,8 @@ O pipeline completo, descrito na spec ([#1](https://github.com/gean-costa/second
      resolvem por Override.
 3. **Musical Signal**: a média de `(1 − valence)` e `(1 − energy)`. Uma Song
    triste tem valence baixa **e** energy baixa, enquanto uma Song raivosa tem
-   valence baixa e energy alta.
+   valence baixa e energy alta. Os atributos são os da Canonical Track,
+   buscados na ReccoBeats pelo ID do Spotify e, se não houver, pelo ISRC.
 4. **Lyrical Signal**: a letra é dividida em estrofes, com as repetições
    mantidas. Cada estrofe é classificada por um modelo de emoção local, e o
    resultado é a média da probabilidade de *sadness* ponderada pelo tamanho de
@@ -113,7 +114,10 @@ Por isso, ele é usado **só para o catálogo**, e os sinais de tristeza vêm de
 src/second_saddest_song/
 ├── cli.py       # comandos: fetch, report, run
 ├── config.py    # artista, caminhos locais, credenciais do .env
-├── spotify.py   # coleta no Spotify: autenticação, paginação, retry
+├── retry.py     # retry comum aos coletores: Retry-After, espera crescente
+├── spotify.py   # coleta no Spotify: autenticação, paginação
+├── reccobeats.py # coleta de valence e energy na ReccoBeats, por ID ou ISRC
+├── signals.py   # sinais de tristeza de cada Song (Musical Signal)
 ├── store.py     # SQLite com as respostas brutas e o loader do snapshot
 ├── model.py     # tipos do domínio: Track, Song, Era, Exclusion, Snapshot
 ├── catalogue.py # regras do Catalogue: exclusões, agrupamento, Canonical Track, Era
@@ -124,7 +128,8 @@ src/second_saddest_song/
 O fluxo vai de uma ponta à outra assim:
 
 ```
-Spotify API ──fetch──▶ SQLite (respostas brutas) ──load_snapshot──▶ Snapshot
+Spotify API ────┐
+ReccoBeats API ─┴─fetch─▶ SQLite (respostas brutas) ──load_snapshot──▶ Snapshot
                                                                        │
                                                                  build_ranking
                                                                        │
@@ -164,8 +169,9 @@ uv run sss run   # coleta no Spotify e gera o report.md
 
 | Comando | O que faz |
 |---|---|
-| `uv run sss fetch` | Coleta no Spotify só o que ainda não está no SQLite. |
-| `uv run sss fetch --refresh` | Busca tudo de novo e substitui o que estava guardado. |
+| `uv run sss fetch` | Coleta no Spotify e na ReccoBeats só o que ainda não está no SQLite. |
+| `uv run sss fetch --refresh` | Busca tudo de novo, em todas as fontes. |
+| `uv run sss fetch --refresh reccobeats` | Busca de novo só a fonte indicada (`spotify` ou `reccobeats`). |
 | `uv run sss report` | Gera o `report.md` só a partir do SQLite, sem rede. |
 | `uv run sss run` | Faz `fetch` e depois `report`. |
 
@@ -202,15 +208,16 @@ O projeto é construído em fatias verticais, uma issue por fatia:
 |---|---|---|
 | [#2](https://github.com/gean-costa/second-saddest-song/issues/2) | Esqueleto: catálogo do Spotify até o `report.md` | ✅ |
 | [#3](https://github.com/gean-costa/second-saddest-song/issues/3) | Regras do Catalogue: deduplicação, Canonical Track, exclusões, Era | ✅ |
-| [#4](https://github.com/gean-costa/second-saddest-song/issues/4) | Musical Signal via ReccoBeats | ⏳ |
+| [#4](https://github.com/gean-costa/second-saddest-song/issues/4) | Musical Signal via ReccoBeats | ✅ |
 | [#5](https://github.com/gean-costa/second-saddest-song/issues/5) | Lyrical Signal via LRCLIB e modelo de emoção | ⏳ |
 | [#6](https://github.com/gean-costa/second-saddest-song/issues/6) | Sadness Score, Partial Score e a Second Saddest Song | ⏳ |
 | [#7](https://github.com/gean-costa/second-saddest-song/issues/7) | Fontes de reserva: Kaggle e Genius | ⏳ |
 | [#8](https://github.com/gean-costa/second-saddest-song/issues/8) | Overrides: correções manuais com motivo | ⏳ |
 | [#9](https://github.com/gean-costa/second-saddest-song/issues/9) | Sensibilidade aos pesos e comparação com a lista de referência | ⏳ |
 
-Hoje, o `report.md` lista as Songs do Catalogue com a Era e a Canonical Track de
-cada uma, além das Tracks excluídas com o motivo. Ainda não há Sadness Score.
+Hoje, o `report.md` lista as Songs do Catalogue com a Era, a Canonical Track e o
+Musical Signal de cada uma (com a fonte), a cobertura do Musical Signal por Era
+e as Tracks excluídas com o motivo. Ainda não há Lyrical Signal nem Sadness Score.
 
 ## Documentação relacionada
 

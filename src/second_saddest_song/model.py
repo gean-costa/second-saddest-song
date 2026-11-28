@@ -13,6 +13,11 @@ class Era(StrEnum):
     EMILY = "Emily Armstrong"
 
 
+def isrc_key(isrc: str | None) -> str | None:
+    """O ISRC em forma comparável (fontes diferentes variam caixa e espaços)."""
+    return isrc.strip().upper() if isrc and isrc.strip() else None
+
+
 @dataclass(frozen=True)
 class Track:
     """Uma gravação publicada no Spotify (um item de um álbum)."""
@@ -29,10 +34,25 @@ class Track:
 
 
 @dataclass(frozen=True)
+class MusicalAttributes:
+    """Os atributos de áudio de uma gravação, como uma fonte externa os informou.
+
+    Identificados pelo ID do Spotify da Track e/ou pelo ISRC da gravação.
+    """
+
+    spotify_track_id: str | None
+    isrc: str | None
+    valence: float
+    energy: float
+    source: str
+
+
+@dataclass(frozen=True)
 class Snapshot:
     """Tudo o que foi coletado, montado em memória a partir do Store."""
 
     tracks: tuple[Track, ...] = ()
+    musical_attributes: tuple[MusicalAttributes, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -43,6 +63,8 @@ class Song:
     canonical_track: Track
     tracks: tuple[Track, ...]
     era: Era
+    musical_signal: float | None = None
+    musical_source: str | None = None
 
 
 class ExclusionReason(StrEnum):
