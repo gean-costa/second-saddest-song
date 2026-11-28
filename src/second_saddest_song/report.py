@@ -1,4 +1,8 @@
-"""Gera o `report.md` a partir de um Ranking. Nunca inclui letras."""
+"""Gera o `report.md` a partir de um Ranking. Nunca inclui letras.
+
+O texto só depende do Ranking (sem data/hora nem ordem aleatória): o mesmo
+SQLite gera sempre o mesmo `report.md`.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +23,29 @@ def _signal(value: float | None) -> str:
     return "—" if value is None else f"{value:.3f}"
 
 
-def render_report(ranking: Ranking) -> str:
+def _answer(ranking: Ranking, musical_weight: float) -> list[str]:
+    weights = f"{musical_weight:.0%} Musical Signal, {1 - musical_weight:.0%} Lyrical Signal"
+    second = ranking.second_saddest_song
+    if second is None:
+        return ["> Ainda não há Songs suficientes no Ranking para eleger a Second Saddest Song."]
+    first = ranking.songs[0]
+    partial = " (Partial Score)" if second.is_partial_score else ""
+    return [
+        "## A resposta",
+        "",
+        f"**A Second Saddest Song do {ARTIST_NAME} é \"{_cell(second.title)}\"**, "
+        f"da Era {second.era}, com Sadness Score {_signal(second.sadness_score)}{partial}.",
+        "",
+        f"A #1 do Ranking é \"{_cell(first.title)}\" ({_signal(first.sadness_score)}). "
+        f"Pesos: {weights}.",
+    ]
+
+
+def _signal_with_source(value: float | None, source: str | None) -> str:
+    return "—" if value is None else f"{value:.3f} ({source})"
+
+
+def render_report(ranking: Ranking, musical_weight: float) -> str:
     songs = ranking.songs
     by_era: dict[Era, list[Song]] = {}
     for song in songs:
@@ -28,12 +54,16 @@ def render_report(ranking: Ranking) -> str:
     lines = [
         f"# Second Saddest Song: {ARTIST_NAME}",
         "",
-        "> Ainda não há Sadness Score: as Songs estão em ordem alfabética.",
+        *_answer(ranking, musical_weight),
+        "",
         "> As letras nunca aparecem aqui: só o Lyrical Signal calculado a partir delas.",
+        "",
+        "## Resumo",
         "",
         f"- Songs no Ranking: {len(songs)}",
         *(f"  - Era {era}: {len(by_era[era])}" for era in eras),
-        f"- Tracks excluídas: {len(ranking.exclusions)}",
+        f"  - com Partial Score: {sum(1 for s in songs if s.is_partial_score)}",
+        f"- Exclusões: {len(ranking.exclusions)}",
         "",
         "## Cobertura",
         "",
@@ -53,26 +83,34 @@ def render_report(ranking: Ranking) -> str:
     lines += [
         coverage_row("**Total**", list(songs)),
         "",
-        "## Songs",
+        "## Ranking",
         "",
-        "| # | Song | Era | Canonical Track | Tracks | Musical Signal | Fonte | Lyrical Signal | Fonte |",
-        "|---|------|-----|-----------------|--------|----------------|-------|----------------|-------|",
+        "Da mais triste para a menos triste. Cada sinal mostra a fonte entre",
+        "parênteses. *Parcial* marca um Partial Score: o score usa só o sinal disponível.",
+        "",
+        "| # | Song | Era | Musical Signal | Lyrical Signal | Sadness Score | Parcial "
+        "| Canonical Track |",
+        "|---|------|-----|----------------|----------------|---------------|---------"
+        "|-----------------|",
     ]
     for position, song in enumerate(songs, start=1):
         canonical = song.canonical_track
+        title = _cell(song.title)
+        if song is ranking.second_saddest_song:
+            title = f"**{title}** ← Second Saddest Song"
         lines.append(
-            f"| {position} | {_cell(song.title)} | {song.era} "
-            f"| {_cell(canonical.album_name)} ({canonical.release_date}) "
-            f"| {len(song.tracks)} | {_signal(song.musical_signal)} "
-            f"| {song.musical_source or '—'} "
-            f"| {_signal(song.lyrical_signal)} | {song.lyrical_source or '—'} |"
+            f"| {position} | {title} | {song.era} "
+            f"| {_signal_with_source(song.musical_signal, song.musical_source)} "
+            f"| {_signal_with_source(song.lyrical_signal, song.lyrical_source)} "
+            f"| {_signal(song.sadness_score)} | {'sim' if song.is_partial_score else ''} "
+            f"| {_cell(canonical.album_name)} ({canonical.release_date}) |"
         )
 
     lines += [
         "",
         "## Exclusões",
         "",
-        "| Track | Álbum | Motivo |",
+        "| Track ou Song | Álbum | Motivo |",
         "|-------|-------|--------|",
     ]
     for exclusion in ranking.exclusions:

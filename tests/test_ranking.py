@@ -142,6 +142,9 @@ def test_a_cappella_and_instrumental_versions_are_excluded_and_the_original_stay
         track("Session", "Meteora", "2003-03-25"),
     )
 
+    # "Session" não tem marcador de a cappella ou instrumental, então esta regra
+    # não a pega. Aqui ela tem a letra neutra dos testes; com a resposta real da
+    # LRCLIB, sai do Ranking como instrumental (ver test_lyrical_signal).
     assert song_titles(ranking) == ["Burn It Down", "Friendly Fire", "Session"]
     assert sorted(exclusion_reasons(ranking).items()) == [
         ("Burn It Down", "a cappella ou instrumental"),
@@ -166,3 +169,18 @@ def test_a_track_without_release_date_does_not_become_the_canonical_track() -> N
     )
 
     assert ranking.songs[0].canonical_track.id == "meteora"
+
+
+def test_intros_and_interludes_marked_in_the_title_stay_out_of_the_ranking() -> None:
+    ranking = rank(
+        track("From Zero (Intro)", "From Zero", "2024-11-15"),
+        track("Cut the Bridge", "From Zero", "2024-11-15"),
+        track("Interlude - The Catalyst", "Some Edition", "2010-09-08"),
+        track("Introduction to the Rest", "Some Album", "2010-01-01"),
+    )
+
+    assert sorted(song_titles(ranking)) == ["Cut the Bridge", "Introduction to the Rest"]
+    assert exclusion_reasons(ranking) == {
+        "From Zero (Intro)": "intro ou interlúdio",
+        "Interlude - The Catalyst": "intro ou interlúdio",
+    }

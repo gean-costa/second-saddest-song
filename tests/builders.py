@@ -43,17 +43,33 @@ def no_sadness(_stanza: str) -> float:
     return 0.0
 
 
+def placeholder_lyrics(tracks: tuple[Track, ...]) -> tuple[Lyrics, ...]:
+    """Uma letra neutra (inventada) para cada Track.
+
+    Sem nenhum sinal, uma Song sai do Ranking. Os testes que não tratam dos
+    sinais usam estas letras para que toda Song tenha um Lyrical Signal.
+    """
+    return tuple(Lyrics(t.id, "a neutral placeholder verse", False, "test") for t in tracks)
+
+
 def rank(
     *tracks: Track,
     musical: tuple[MusicalAttributes, ...] = (),
-    lyrics: tuple[Lyrics, ...] = (),
+    lyrics: tuple[Lyrics, ...] | None = None,
     classifier: Classifier = no_sadness,
+    weights: float = 0.5,
 ) -> Ranking:
+    """Monta o Ranking de um snapshot em memória.
+
+    Sem `lyrics`, toda Track recebe uma letra neutra (ver `placeholder_lyrics`).
+    """
+    if lyrics is None:
+        lyrics = placeholder_lyrics(tracks)
     return build_ranking(
         Snapshot(tracks=tracks, musical_attributes=musical, lyrics=lyrics),
         classifier=classifier,
         overrides=(),
-        weights=0.5,
+        weights=weights,
     )
 
 

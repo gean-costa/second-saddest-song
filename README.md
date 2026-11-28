@@ -50,7 +50,8 @@ O pipeline completo, descrito na spec ([#1](https://github.com/gean-costa/second
    - versões ao vivo, remixes (incluindo *Reanimation*), demos e LPU;
    - versões a cappella e instrumentais de Songs que já existem;
    - *Collision Course* e faixas em que Linkin Park não é o artista principal;
-   - instrumentais, intros e interlúdios.
+   - instrumentais, intros e interlúdios. As intros e os interlúdios saem pelo
+     título ("From Zero (Intro)"), e as instrumentais, pela falta de letra.
 
    As inéditas de estúdio lançadas depois ("Lost", "Friendly Fire") continuam.
    Toda exclusão aparece no relatório com o motivo.
@@ -92,8 +93,11 @@ O pipeline completo, descrito na spec ([#1](https://github.com/gean-costa/second
      "instrumental". Uma Song cuja letra não foi encontrada fica, só sem
      Lyrical Signal.
 5. **Sadness Score**: `w · Musical Signal + (1 − w) · Lyrical Signal`, com
-   `w = 0,5` por padrão. Quando só um dos sinais existe, o score vira um
-   Partial Score. O desempate é determinístico: primeiro o score, depois o título.
+   `w = 0,5` por padrão (`MUSICAL_WEIGHT` em `config.py`). Quando só um dos
+   sinais existe, o score é esse sinal e a Song recebe a marca de Partial Score.
+   Uma Song sem nenhum dos dois sai do Ranking com o motivo registrado. O
+   desempate é determinístico: primeiro o score, depois o título. A Second
+   Saddest Song é a Song na posição #2.
 6. **Relatório.** O `report.md` traz:
    - o Ranking completo e a Second Saddest Song;
    - uma análise de sensibilidade aos pesos (50/50, 30/70 e 70/30);
@@ -131,6 +135,7 @@ src/second_saddest_song/
 ├── lrclib.py    # coleta das letras na LRCLIB (só no SQLite local)
 ├── emotion.py   # classificador de emoção real (modelo local, em CPU)
 ├── signals.py   # sinais de tristeza de cada Song (Musical e Lyrical Signal)
+├── scoring.py   # Sadness Score, Partial Score e a ordem do Ranking
 ├── store.py     # SQLite com as respostas brutas e o loader do snapshot
 ├── model.py     # tipos do domínio: Track, Song, Era, Exclusion, Snapshot
 ├── catalogue.py # regras do Catalogue: exclusões, agrupamento, Canonical Track, Era
@@ -226,14 +231,15 @@ O projeto é construído em fatias verticais, uma issue por fatia:
 | [#3](https://github.com/gean-costa/second-saddest-song/issues/3) | Regras do Catalogue: deduplicação, Canonical Track, exclusões, Era | ✅ |
 | [#4](https://github.com/gean-costa/second-saddest-song/issues/4) | Musical Signal via ReccoBeats | ✅ |
 | [#5](https://github.com/gean-costa/second-saddest-song/issues/5) | Lyrical Signal via LRCLIB e modelo de emoção | ✅ |
-| [#6](https://github.com/gean-costa/second-saddest-song/issues/6) | Sadness Score, Partial Score e a Second Saddest Song | ⏳ |
+| [#6](https://github.com/gean-costa/second-saddest-song/issues/6) | Sadness Score, Partial Score e a Second Saddest Song | ✅ |
 | [#7](https://github.com/gean-costa/second-saddest-song/issues/7) | Fontes de reserva: Kaggle e Genius | ⏳ |
 | [#8](https://github.com/gean-costa/second-saddest-song/issues/8) | Overrides: correções manuais com motivo | ⏳ |
 | [#9](https://github.com/gean-costa/second-saddest-song/issues/9) | Sensibilidade aos pesos e comparação com a lista de referência | ⏳ |
 
-Hoje, o `report.md` lista as Songs do Catalogue com a Era, a Canonical Track, o
-Musical Signal e o Lyrical Signal de cada uma (com as fontes), a cobertura dos
-dois sinais por Era e as exclusões com o motivo. Ainda não há Sadness Score.
+Hoje, o `report.md` declara a Second Saddest Song e mostra o Ranking completo:
+posição, Era, Musical Signal, Lyrical Signal, Sadness Score e marca de Partial
+Score de cada Song, com as fontes, além da cobertura dos dois sinais por Era e
+das exclusões com o motivo. O mesmo SQLite gera sempre o mesmo `report.md`.
 
 ## Documentação relacionada
 

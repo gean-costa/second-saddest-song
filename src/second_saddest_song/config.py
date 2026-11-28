@@ -8,6 +8,8 @@ from pathlib import Path
 
 ARTIST_ID = "6XyY86QOPPrYVGvF9ch6wz"  # Linkin Park no Spotify
 ARTIST_NAME = "Linkin Park"
+# Peso do Musical Signal no Sadness Score; o Lyrical Signal fica com o complemento.
+MUSICAL_WEIGHT = 0.5
 
 ROOT = Path(__file__).resolve().parents[2]  # raiz do repositório (layout src/)
 DATA_DIR = ROOT / "data"

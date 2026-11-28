@@ -20,6 +20,7 @@ from second_saddest_song.model import (
     Song,
     Track,
 )
+from second_saddest_song.scoring import scored_and_ordered
 from second_saddest_song.signals import Classifier, with_lyrical_signals, with_musical_signals
 
 __all__ = [
@@ -37,8 +38,15 @@ __all__ = [
 
 @dataclass(frozen=True)
 class Ranking:
+    """As Songs da mais triste para a menos triste, e o que ficou de fora."""
+
     songs: tuple[Song, ...] = ()
     exclusions: tuple[Exclusion, ...] = ()
+
+    @property
+    def second_saddest_song(self) -> Song | None:
+        """A resposta oficial do projeto: a Song na posição #2."""
+        return self.songs[1] if len(self.songs) >= 2 else None
 
 
 def build_ranking(
@@ -50,7 +58,9 @@ def build_ranking(
     catalogue = build_catalogue(snapshot.tracks)
     songs = with_musical_signals(catalogue.songs, snapshot.musical_attributes)
     songs, instrumentals = with_lyrical_signals(songs, snapshot.lyrics, classifier)
+    ranked, without_signal = scored_and_ordered(songs, weights)
     exclusions = sorted(
-        (*catalogue.exclusions, *instrumentals), key=lambda e: (e.track.title, e.track.id)
+        (*catalogue.exclusions, *instrumentals, *without_signal),
+        key=lambda e: (e.track.title, e.track.id),
     )
-    return Ranking(songs=songs, exclusions=tuple(exclusions))
+    return Ranking(songs=ranked, exclusions=tuple(exclusions))

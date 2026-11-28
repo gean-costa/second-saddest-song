@@ -82,10 +82,12 @@ class Song:
     musical_source: str | None = None
     lyrical_signal: float | None = None
     lyrical_source: str | None = None
+    sadness_score: float | None = None
+    is_partial_score: bool = False  # o Sadness Score usa só um dos sinais
 
 
 class ExclusionReason(StrEnum):
-    """Por que uma Track ficou fora do Catalogue."""
+    """Por que uma Track ficou fora do Catalogue ou uma Song ficou fora do Ranking."""
 
     COLLISION_COURSE = "Collision Course"
     NOT_MAIN_ARTIST = "Linkin Park não é o artista principal"
@@ -93,7 +95,9 @@ class ExclusionReason(StrEnum):
     REMIX = "remix"
     DEMO = "demo"
     VOCALS_OR_INSTRUMENTAL_ONLY = "a cappella ou instrumental"
+    INTRO_OR_INTERLUDE = "intro ou interlúdio"
     INSTRUMENTAL = "instrumental"
+    NO_SIGNAL = "sem Musical Signal nem Lyrical Signal"
 
     @property
     def describes_recording(self) -> bool:

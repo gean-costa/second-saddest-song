@@ -1,6 +1,6 @@
 import pytest
 
-from second_saddest_song.ranking import Lyrics
+from second_saddest_song.ranking import Lyrics, MusicalAttributes
 
 from tests.builders import rank, track
 
@@ -59,12 +59,14 @@ def test_instrumental_songs_leave_the_ranking_and_songs_whose_lyrics_were_not_fo
             lyrics("wake", None, instrumental=True),
             lyrics("numb", "a placeholder verse with some words"),
         ),
+        # "Lost" fica sem letra; com o Musical Signal, continua no Ranking.
+        musical=(MusicalAttributes("lost", None, 0.5, 0.5, "ReccoBeats"),),
     )
 
-    assert [song.title for song in ranking.songs] == ["Lost", "Numb"]
+    assert sorted(song.title for song in ranking.songs) == ["Lost", "Numb"]
     assert {e.track.title: e.reason for e in ranking.exclusions} == {
         "Session": "instrumental",
         "Wake": "instrumental",
     }
-    lost = ranking.songs[0]
+    lost = next(song for song in ranking.songs if song.title == "Lost")
     assert lost.lyrical_signal is None  # sem letra encontrada não é instrumental

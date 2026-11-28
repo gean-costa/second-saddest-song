@@ -126,6 +126,13 @@ _EXCLUSION_RULES: Sequence[_Rule] = (
         ExclusionReason.DEMO,
         lambda t: _title_or_album_marked(t, "demo|lpu", "demos?|lpu|lp underground"),
     ),
+    # Intros e interlúdios ficam fora do Ranking (ver GLOSSARY.md); como o título
+    # já os identifica, saem aqui mesmo. Só os marcados no título: os sem
+    # marcador ("Foreword", "Wake") se resolvem por Override.
+    _Rule(
+        ExclusionReason.INTRO_OR_INTERLUDE,
+        lambda t: _has_word([t.title], "intro|interlude"),
+    ),
     # Versões só com a voz ou só com o instrumental de uma Song que já existe.
     # Uma instrumental original sem marcador ("Session") continua no Catalogue;
     # ela sai do Ranking por não ter letra (#5).

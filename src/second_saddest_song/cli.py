@@ -66,10 +66,17 @@ def report() -> None:
     with RawStore.open(config.DB_PATH) as store:
         snapshot = load_snapshot(store, config.ARTIST_ID)
     ranking = build_ranking(
-        snapshot, classifier=emotion.EmotionClassifier(), overrides=(), weights=0.5
+        snapshot,
+        classifier=emotion.EmotionClassifier(),
+        overrides=(),
+        weights=config.MUSICAL_WEIGHT,
     )
-    config.REPORT_PATH.write_text(render_report(ranking), encoding="utf-8")
-    print(f"{config.REPORT_PATH.name}: {len(ranking.songs)} Songs.")
+    config.REPORT_PATH.write_text(
+        render_report(ranking, musical_weight=config.MUSICAL_WEIGHT), encoding="utf-8"
+    )
+    second = ranking.second_saddest_song
+    answer = f' Second Saddest Song: "{second.title}".' if second else ""
+    print(f"{config.REPORT_PATH.name}: {len(ranking.songs)} Songs no Ranking.{answer}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
