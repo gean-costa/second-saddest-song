@@ -59,7 +59,8 @@ O pipeline completo, descrito na spec ([#1](https://github.com/gean-costa/second
    Como as regras funcionam:
    - **Agrupamento em Songs:** Tracks com o mesmo título normalizado ou o mesmo
      ISRC são uma Song só. O título normalizado ignora sufixos de edição, como
-     "Remastered", "2007 Remaster", "Deluxe" e "Bonus Track".
+     "Remastered", "2007 Remaster", "Deluxe" e "Bonus Track", e participações,
+     como "(feat. Kiiara)".
    - **Exclusão herdada:** uma Track com o mesmo ISRC de uma Track excluída
      como ao vivo, remix ou demo é a mesma gravação, então herda a exclusão. É o
      caso dos remixes do *Reanimation* reeditados no *Hybrid Theory (20th

@@ -21,10 +21,12 @@ from second_saddest_song.model import Era, Exclusion, ExclusionReason, Song, Tra
 # depois dela seria marcada como Era da Emily: esse caso se resolve por Override.
 EMILY_ERA_START = "2024-09-05"
 
-# Qualificadores que só marcam a edição, não a composição: "(Remastered 2020)",
-# "- 2007 Remaster", "(Radio Edit)" etc.
+# Qualificadores que só marcam a edição ou a participação, não a composição:
+# "(Remastered 2020)", "- 2007 Remaster", "(Radio Edit)", "(feat. Kiiara)" etc.
 _EDITION_QUALIFIER = re.compile(
-    r"remaster|deluxe|bonus track|radio edit|single version|album version", re.IGNORECASE
+    r"remaster|deluxe|bonus track|radio edit|single version|album version"
+    r"|^\s*(?:feat\.?|ft\.?|featuring)\s",
+    re.IGNORECASE,
 )
 # Um qualificador é o que vem entre parênteses/colchetes ou depois de " - ".
 _QUALIFIER = re.compile(r"\s*(?:\(([^)]*)\)|\[([^\]]*)\]|\s-\s(.*)$)")

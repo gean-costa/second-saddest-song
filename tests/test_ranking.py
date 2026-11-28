@@ -184,3 +184,14 @@ def test_intros_and_interludes_marked_in_the_title_stay_out_of_the_ranking() -> 
         "From Zero (Intro)": "intro ou interlúdio",
         "Interlude - The Catalyst": "intro ou interlúdio",
     }
+
+
+def test_a_featured_artist_qualifier_does_not_split_the_song() -> None:
+    ranking = rank(
+        track("Rebellion (feat. Daron Malakian)", "The Hunting Party", "2014-06-13", track_id="album"),
+        track("Rebellion", "Rebellion (Single)", "2014-06-20", album_type="single", album_group="single", track_id="single"),
+        track("Heavy (feat. Kiiara)", "One More Light", "2017-05-19"),
+    )
+
+    assert song_titles(ranking) == ["Heavy", "Rebellion"]
+    assert {t.id for t in ranking.songs[1].tracks} == {"album", "single"}
