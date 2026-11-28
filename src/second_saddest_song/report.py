@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from second_saddest_song.checks import TOP, ReferenceEntry, Sensitivity
 from second_saddest_song.config import ARTIST_NAME
 from second_saddest_song.ranking import Era, Ranking, Song
+from second_saddest_song.signals import LYRICS_SOURCES, MUSICAL_SOURCES
 
 
 def _cell(text: str) -> str:
@@ -160,16 +161,25 @@ def render_report(
         "",
         "## Cobertura",
         "",
-        "| Era | Musical Signal | Lyrical Signal |",
-        "|-----|----------------|----------------|",
+        f"Entre as Songs do Ranking: *antes* conta o sinal vindo da fonte principal "
+        f"({MUSICAL_SOURCES[0]} e {LYRICS_SOURCES[0]}); *depois* inclui as reservas "
+        f"({MUSICAL_SOURCES[1]} e {LYRICS_SOURCES[1]}).",
+        "",
+        "| Era | Musical Signal (antes) | Musical Signal (depois) "
+        "| Lyrical Signal (antes) | Lyrical Signal (depois) |",
+        "|-----|------------------------|-------------------------"
+        "|------------------------|-------------------------|",
     ]
 
     def coverage_row(label: str, group: list[Song]) -> str:
+        musical_primary = sum(1 for s in group if s.musical_source == MUSICAL_SOURCES[0])
         musical = sum(1 for s in group if s.musical_signal is not None)
+        lyrical_primary = sum(1 for s in group if s.lyrical_source == LYRICS_SOURCES[0])
         lyrical = sum(1 for s in group if s.lyrical_signal is not None)
+        total = len(group)
         return (
-            f"| {label} | {_coverage(musical, len(group))} "
-            f"| {_coverage(lyrical, len(group))} |"
+            f"| {label} | {_coverage(musical_primary, total)} | {_coverage(musical, total)} "
+            f"| {_coverage(lyrical_primary, total)} | {_coverage(lyrical, total)} |"
         )
 
     lines += [coverage_row(str(era), by_era[era]) for era in eras]

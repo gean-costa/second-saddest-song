@@ -12,10 +12,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from second_saddest_song import lrclib, reccobeats, spotify
+from second_saddest_song import genius, kaggle, lrclib, reccobeats, spotify
 from second_saddest_song.model import Snapshot
 
-SOURCES = ("spotify", "reccobeats", "lrclib")
+SOURCES = ("spotify", "reccobeats", "kaggle", "lrclib", "genius")
 
 
 class MissingData(LookupError):
@@ -68,6 +68,11 @@ class RawStore:
         ).fetchall()
         return [(row[0], json.loads(row[1])) for row in rows]
 
+    def clear(self, source: str) -> None:
+        """Apaga tudo o que foi guardado de uma fonte (antes de reimportá-la)."""
+        self._db.execute(f"DELETE FROM {_table(source)}")
+        self._db.commit()
+
     def put(self, source: str, resource: str, body: dict[str, Any]) -> None:
         self._db.execute(
             f"INSERT OR REPLACE INTO {_table(source)} (resource, fetched_at, body) "
@@ -97,8 +102,12 @@ def load_snapshot(store: RawStore, artist_id: str) -> Snapshot:
 
     return Snapshot(
         tracks=tuple(spotify.walk_catalogue(cached, artist_id)),
-        musical_attributes=tuple(
-            reccobeats.musical_attributes(store.bodies(reccobeats.SOURCE))
+        musical_attributes=(
+            *reccobeats.musical_attributes(store.bodies(reccobeats.SOURCE)),
+            *kaggle.musical_attributes(store.records(kaggle.SOURCE)),
         ),
-        lyrics=tuple(lrclib.lyrics(store.records(lrclib.SOURCE))),
+        lyrics=(
+            *lrclib.lyrics(store.records(lrclib.SOURCE)),
+            *genius.lyrics(store.records(genius.SOURCE)),
+        ),
     )

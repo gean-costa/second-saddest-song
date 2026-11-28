@@ -15,6 +15,7 @@ SENSITIVITY_WEIGHTS = (0.5, 0.3, 0.7)
 
 ROOT = Path(__file__).resolve().parents[2]  # raiz do repositório (layout src/)
 DATA_DIR = ROOT / "data"
+KAGGLE_DIR = DATA_DIR / "kaggle"
 DB_PATH = DATA_DIR / "second_saddest_song.sqlite3"
 REPORT_PATH = ROOT / "report.md"
 OVERRIDES_PATH = ROOT / "overrides.toml"
@@ -44,6 +45,13 @@ def read_env_file(path: Path) -> dict[str, str]:
         key, _, value = line.partition("=")
         values[key.strip()] = value.strip().strip('"').strip("'")
     return values
+
+
+def genius_access_token(env_path: Path = ENV_PATH) -> str | None:
+    """O token da API do Genius (opcional: sem ele, a reserva de letras é pulada)."""
+    return os.environ.get("GENIUS_ACCESS_TOKEN") or read_env_file(env_path).get(
+        "GENIUS_ACCESS_TOKEN"
+    ) or None
 
 
 def spotify_credentials(env_path: Path = ENV_PATH) -> SpotifyCredentials:

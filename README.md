@@ -163,7 +163,9 @@ src/second_saddest_song/
 ├── retry.py     # retry comum aos coletores: Retry-After, espera crescente
 ├── spotify.py   # coleta no Spotify: autenticação, paginação
 ├── reccobeats.py # coleta de valence e energy na ReccoBeats, por ID ou ISRC
+├── kaggle.py    # reserva do Musical Signal: dataset do Kaggle (CSV local)
 ├── lrclib.py    # coleta das letras na LRCLIB (só no SQLite local)
+├── genius.py    # reserva do Lyrical Signal: letras do Genius (só no SQLite local)
 ├── emotion.py   # classificador de emoção real (modelo local, em CPU)
 ├── signals.py   # sinais de tristeza de cada Song (Musical e Lyrical Signal)
 ├── scoring.py   # Sadness Score, Partial Score e a ordem do Ranking
@@ -181,8 +183,10 @@ O fluxo vai de uma ponta à outra assim:
 
 ```
 Spotify API ────┐
-ReccoBeats API ─┼─fetch─▶ SQLite (respostas brutas) ──load_snapshot──▶ Snapshot
-LRCLIB API ─────┘
+ReccoBeats API ─┤
+Kaggle (CSV) ───┼─fetch─▶ SQLite (respostas brutas) ──load_snapshot──▶ Snapshot
+LRCLIB API ─────┤
+Genius API ─────┘
                                                                        │
                                                                  build_ranking
                                                                        │
@@ -214,7 +218,9 @@ cp .env.example .env
 ```
 
 Preencha o `.env` com as credenciais de um app do Spotify, seguindo o passo a
-passo em [`docs/spotify-setup.md`](docs/spotify-setup.md). Depois:
+passo em [`docs/spotify-setup.md`](docs/spotify-setup.md). As fontes de reserva
+(Kaggle e Genius) são opcionais e têm o seu próprio passo a passo em
+[`docs/fontes-de-reserva.md`](docs/fontes-de-reserva.md). Depois:
 
 ```sh
 uv run sss run   # coleta no Spotify e gera o report.md
@@ -222,9 +228,9 @@ uv run sss run   # coleta no Spotify e gera o report.md
 
 | Comando | O que faz |
 |---|---|
-| `uv run sss fetch` | Coleta no Spotify, na ReccoBeats e na LRCLIB só o que ainda não está no SQLite, e baixa o modelo de emoção para o cache local. |
+| `uv run sss fetch` | Coleta no Spotify, na ReccoBeats, no Kaggle, na LRCLIB e no Genius só o que ainda não está no SQLite, e baixa o modelo de emoção para o cache local. As reservas (Kaggle e Genius) são puladas se não estiverem configuradas. |
 | `uv run sss fetch --refresh` | Busca tudo de novo, em todas as fontes. |
-| `uv run sss fetch --refresh lrclib` | Busca de novo só a fonte indicada (`spotify`, `reccobeats` ou `lrclib`). |
+| `uv run sss fetch --refresh lrclib` | Busca de novo só a fonte indicada (`spotify`, `reccobeats`, `kaggle`, `lrclib` ou `genius`). |
 | `uv run sss report` | Gera o `report.md` só a partir do SQLite, sem rede. |
 | `uv run sss run` | Faz `fetch` e depois `report`. |
 
@@ -266,11 +272,11 @@ O projeto é construído em fatias verticais, uma issue por fatia:
 | [#4](https://github.com/gean-costa/second-saddest-song/issues/4) | Musical Signal via ReccoBeats | ✅ |
 | [#5](https://github.com/gean-costa/second-saddest-song/issues/5) | Lyrical Signal via LRCLIB e modelo de emoção | ✅ |
 | [#6](https://github.com/gean-costa/second-saddest-song/issues/6) | Sadness Score, Partial Score e a Second Saddest Song | ✅ |
-| [#7](https://github.com/gean-costa/second-saddest-song/issues/7) | Fontes de reserva: Kaggle e Genius | ⏳ |
+| [#7](https://github.com/gean-costa/second-saddest-song/issues/7) | Fontes de reserva: Kaggle e Genius | ✅ |
 | [#8](https://github.com/gean-costa/second-saddest-song/issues/8) | Overrides: correções manuais com motivo | ✅ |
 | [#9](https://github.com/gean-costa/second-saddest-song/issues/9) | Sensibilidade aos pesos e comparação com a lista de referência | ✅ |
 
-Falta só a #7 (fontes de reserva). O `report.md` declara a Second Saddest Song, mostra
+O pipeline está completo. O `report.md` declara a Second Saddest Song, mostra
 se ela muda com os pesos 30/70 e 70/30, compara o Ranking com a lista de
 referência e mostra o Ranking completo:
 posição, Era, Musical Signal, Lyrical Signal, Sadness Score e marca de Partial
@@ -283,4 +289,5 @@ mesmo SQLite gera sempre o mesmo `report.md`.
 - [`GLOSSARY.md`](GLOSSARY.md): definições do vocabulário do domínio.
 - [`docs/adr/`](docs/adr/): registros de decisões de arquitetura.
 - [`docs/spotify-setup.md`](docs/spotify-setup.md): como criar o app do Spotify e preencher o `.env`.
+- [`docs/fontes-de-reserva.md`](docs/fontes-de-reserva.md): como baixar o dataset do Kaggle e criar o token do Genius.
 - [Issue #1](https://github.com/gean-costa/second-saddest-song/issues/1): a spec completa.

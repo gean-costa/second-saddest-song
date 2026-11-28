@@ -9,7 +9,7 @@ from collections.abc import Sequence
 
 import httpx
 
-from second_saddest_song import config, emotion, lrclib, reccobeats, spotify
+from second_saddest_song import config, emotion, genius, kaggle, lrclib, reccobeats, spotify
 from second_saddest_song.catalogue import build_catalogue
 from second_saddest_song.checks import reference_check, sensitivity
 from second_saddest_song.overrides_file import InvalidOverrides, load_overrides
@@ -19,7 +19,7 @@ from second_saddest_song.report import render_report
 from second_saddest_song.store import MissingData, RawStore, load_snapshot
 
 
-FETCH_SOURCES = ("spotify", "reccobeats", "lrclib")
+FETCH_SOURCES = ("spotify", "reccobeats", "kaggle", "lrclib", "genius")
 
 
 def fetch(refresh: Sequence[str]) -> None:
@@ -46,6 +46,22 @@ def fetch(refresh: Sequence[str]) -> None:
             f"({requests} requisições de rede)."
         )
 
+        tracks_in_dataset = kaggle.import_rows(
+            store, snapshot.tracks, config.KAGGLE_DIR, refresh="kaggle" in refresh
+        )
+        if tracks_in_dataset is not None:
+            print(f"Kaggle: {tracks_in_dataset} de {len(snapshot.tracks)} Tracks no dataset.")
+        elif kaggle.has_stored_rows(store):
+            print(
+                f"Kaggle: dataset não encontrado em {config.KAGGLE_DIR}; "
+                "as linhas já guardadas no SQLite continuam em uso."
+            )
+        else:
+            print(
+                f"Kaggle: dataset não encontrado em {config.KAGGLE_DIR} "
+                "(reserva pulada; ver docs/fontes-de-reserva.md)."
+            )
+
         # A letra é buscada só para a Canonical Track de cada Song do Catalogue
         # (com os Overrides, para incluir as Tracks que eles trazem de volta).
         catalogue = build_catalogue(snapshot.tracks, load_overrides(config.OVERRIDES_PATH))
@@ -60,6 +76,26 @@ def fetch(refresh: Sequence[str]) -> None:
             f"LRCLIB: {found} de {len(canonical_tracks)} Songs encontradas "
             f"({requests} requisições de rede)."
         )
+
+        # O Genius só é consultado para as Songs sem letra na LRCLIB.
+        with_lyrics = lrclib.track_ids_with_lyrics(store)
+        missing = [t for t in canonical_tracks if t.id not in with_lyrics]
+        token = config.genius_access_token()
+        if not missing:
+            print("Genius: nada a buscar (a LRCLIB tem a letra de todas as Songs).")
+        elif token is None:
+            print(
+                f"Genius: {len(missing)} Songs sem letra, mas GENIUS_ACCESS_TOKEN não está "
+                "no .env (reserva pulada; ver docs/fontes-de-reserva.md)."
+            )
+        else:
+            found, requests = genius.fetch_lyrics(
+                store, missing, lambda: genius.GeniusClient(token), refresh="genius" in refresh
+            )
+            print(
+                f"Genius: {found} de {len(missing)} Songs encontradas "
+                f"({requests} requisições de rede)."
+            )
 
     emotion.download_model()
     print(f"Modelo de emoção no cache local: {emotion.MODEL}.")
@@ -112,7 +148,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
     add_refresh(
-        commands.add_parser("fetch", help="coleta Spotify, ReccoBeats e LRCLIB e baixa o modelo")
+        commands.add_parser(
+            "fetch", help="coleta Spotify, ReccoBeats, Kaggle, LRCLIB e Genius e baixa o modelo"
+        )
     )
     commands.add_parser("report", help="gera o report.md só a partir do SQLite")
     add_refresh(commands.add_parser("run", help="coleta e depois gera o report.md"))
@@ -130,6 +168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         emotion.ModelNotDownloaded,
         InvalidOverrides,
         InvalidReferenceList,
+        kaggle.InvalidDataset,
     ) as error:
         print(f"erro: {error}", file=sys.stderr)
         return 1

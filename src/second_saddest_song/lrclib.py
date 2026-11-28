@@ -21,6 +21,7 @@ import httpx
 from second_saddest_song.config import ARTIST_NAME
 from second_saddest_song.model import Lyrics, Track
 from second_saddest_song.retry import RetryingSender
+from second_saddest_song.signals import has_usable_lyrics
 
 if TYPE_CHECKING:
     from second_saddest_song.store import RawStore
@@ -121,6 +122,15 @@ def _found_recording(body: dict[str, Any]) -> dict[str, Any] | None:
             result: dict[str, Any] = attempt.get("body") or {}
             return result
     return None
+
+
+def track_ids_with_lyrics(store: RawStore) -> set[str]:
+    """As Tracks para as quais a LRCLIB trouxe letra (ou disse que é instrumental)."""
+    return {
+        item.spotify_track_id
+        for item in lyrics(store.records(SOURCE))
+        if has_usable_lyrics(item)
+    }
 
 
 def lyrics(records: Iterable[tuple[str, dict[str, Any]]]) -> Iterator[Lyrics]:

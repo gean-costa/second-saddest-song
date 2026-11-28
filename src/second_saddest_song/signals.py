@@ -18,6 +18,16 @@ from second_saddest_song.model import (
 Classifier = Callable[[str], float]
 """Recebe uma estrofe e devolve a probabilidade de "sadness"."""
 
+# Ordem das fontes de cada sinal: a principal primeiro, a reserva depois (ADR 0001).
+# Uma fonte fora da lista fica depois de todas.
+MUSICAL_SOURCES = ("ReccoBeats", "Kaggle")
+LYRICS_SOURCES = ("LRCLIB", "Genius")
+
+
+def _source_rank(priority: tuple[str, ...], source: str) -> int:
+    return priority.index(source) if source in priority else len(priority)
+
+
 # O modelo de emoção aceita até 512 tokens. Em inglês, uma palavra de letra dá
 # cerca de 1,3 token, então 200 palavras ficam com folga abaixo do limite.
 MAX_STANZA_WORDS = 200
@@ -36,25 +46,33 @@ def with_musical_signals(
 ) -> tuple[Song, ...]:
     """Cada Song recebe o Musical Signal da sua Canonical Track, se houver atributos.
 
-    A busca é pelo ID do Spotify da Canonical Track e, se ele não tiver
-    atributos, pelo ISRC dela (outra cópia da mesma gravação).
+    As fontes são consultadas na ordem de MUSICAL_SOURCES. Em cada uma, a busca
+    é pelo ID do Spotify da Canonical Track e, se ele não tiver atributos, pelo
+    ISRC dela (outra cópia da mesma gravação).
     """
-    by_track_id: dict[str, MusicalAttributes] = {}
-    by_isrc: dict[str, MusicalAttributes] = {}
+    ranks = len(MUSICAL_SOURCES) + 1
+    by_track_id: list[dict[str, MusicalAttributes]] = [{} for _ in range(ranks)]
+    by_isrc: list[dict[str, MusicalAttributes]] = [{} for _ in range(ranks)]
     # Ordem fixa: com várias cópias do mesmo ISRC, vence sempre a mesma.
     for item in sorted(attributes, key=lambda a: (a.spotify_track_id or "", a.isrc or "")):
+        rank = _source_rank(MUSICAL_SOURCES, item.source)
         if item.spotify_track_id:
-            by_track_id.setdefault(item.spotify_track_id, item)
+            by_track_id[rank].setdefault(item.spotify_track_id, item)
         key = isrc_key(item.isrc)
         if key:
-            by_isrc.setdefault(key, item)
+            by_isrc[rank].setdefault(key, item)
+
+    def attributes_for(song: Song) -> MusicalAttributes | None:
+        canonical = song.canonical_track
+        key = isrc_key(canonical.isrc)
+        for rank in range(ranks):
+            found = by_track_id[rank].get(canonical.id) or (by_isrc[rank].get(key) if key else None)
+            if found is not None:
+                return found
+        return None
 
     def with_signal(song: Song) -> Song:
-        canonical = song.canonical_track
-        found = by_track_id.get(canonical.id)
-        if found is None:
-            key = isrc_key(canonical.isrc)
-            found = by_isrc.get(key) if key else None
+        found = attributes_for(song)
         if found is None:
             return song
         return replace(song, musical_signal=musical_signal(found), musical_source=found.source)
@@ -114,6 +132,11 @@ def lyrical_signal(text: str, classifier: Classifier) -> float | None:
 _INSTRUMENTAL_PLACEHOLDERS = {"instrumental"}
 
 
+def has_usable_lyrics(lyrics: Lyrics) -> bool:
+    """A fonte trouxe a letra, ou disse que não há letra (instrumental)."""
+    return bool(lyrics.text and lyrics.text.strip()) or lyrics.instrumental
+
+
 def is_instrumental(lyrics: Lyrics) -> bool:
     """A fonte marcou como instrumental ou pôs só um aviso no lugar da letra."""
     if lyrics.instrumental:
@@ -134,7 +157,12 @@ def with_lyrical_signals(
     a menos que um Override `include` a mantenha (`kept_by_override`).
     Uma Song cuja letra não foi encontrada fica, só sem Lyrical Signal.
     """
-    by_track_id = {item.spotify_track_id: item for item in lyrics}
+    # Com letra em mais de uma fonte, vale a de LYRICS_SOURCES que vier primeiro.
+    # Uma entrada sem texto (e não instrumental) não conta: dá lugar à reserva.
+    by_track_id: dict[str, Lyrics] = {}
+    for item in sorted(lyrics, key=lambda i: _source_rank(LYRICS_SOURCES, i.source)):
+        if has_usable_lyrics(item):
+            by_track_id.setdefault(item.spotify_track_id, item)
     kept: list[Song] = []
     excluded: list[Exclusion] = []
     for song in songs:
