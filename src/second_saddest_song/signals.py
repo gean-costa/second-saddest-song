@@ -2,10 +2,25 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import re
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 
-from second_saddest_song.model import MusicalAttributes, Song, isrc_key
+from second_saddest_song.model import (
+    Exclusion,
+    ExclusionReason,
+    Lyrics,
+    MusicalAttributes,
+    Song,
+    isrc_key,
+)
+
+Classifier = Callable[[str], float]
+"""Recebe uma estrofe e devolve a probabilidade de "sadness"."""
+
+# O modelo de emoção aceita até 512 tokens. Em inglês, uma palavra de letra dá
+# cerca de 1,3 token, então 200 palavras ficam com folga abaixo do limite.
+MAX_STANZA_WORDS = 200
 
 
 def musical_signal(attributes: MusicalAttributes) -> float:
@@ -45,3 +60,87 @@ def with_musical_signals(
         return replace(song, musical_signal=musical_signal(found), musical_source=found.source)
 
     return tuple(with_signal(song) for song in songs)
+
+
+def stanzas(text: str) -> list[str]:
+    """Os blocos separados por linha em branco, na ordem e com as repetições."""
+    blocks = re.split(r"\n\s*\n", text.replace("\r\n", "\n"))
+    return [block.strip() for block in blocks if block.strip()]
+
+
+def _split_to_model_limit(stanza: str) -> list[str]:
+    """Subdivide uma estrofe longa em pedaços de até MAX_STANZA_WORDS palavras.
+
+    As linhas ficam inteiras sempre que cabem; só uma linha sozinha maior que o
+    limite é cortada por palavras.
+    """
+    pieces: list[str] = []
+    current: list[str] = []
+    current_words = 0
+    for line in stanza.splitlines():
+        words = line.split()
+        while len(words) > MAX_STANZA_WORDS:
+            pieces.append(" ".join(words[:MAX_STANZA_WORDS]))
+            words = words[MAX_STANZA_WORDS:]
+        if current and current_words + len(words) > MAX_STANZA_WORDS:
+            pieces.append("\n".join(current))
+            current, current_words = [], 0
+        if words:
+            current.append(" ".join(words))
+            current_words += len(words)
+    if current:
+        pieces.append("\n".join(current))
+    return pieces
+
+
+def lyrical_signal(text: str, classifier: Classifier) -> float | None:
+    """Média da probabilidade de "sadness" por estrofe, ponderada pelo número de palavras.
+
+    Cada repetição do refrão conta. Uma estrofe acima do limite do modelo é
+    subdividida, e cada pedaço pesa pelo seu próprio tamanho.
+    """
+    weighted = [
+        (classifier(piece), len(piece.split()))
+        for stanza in stanzas(text)
+        for piece in _split_to_model_limit(stanza)
+    ]
+    total = sum(size for _, size in weighted)
+    if total == 0:
+        return None
+    return sum(probability * size for probability, size in weighted) / total
+
+
+# O que a LRCLIB escreve no lugar da letra de uma faixa sem voz ("Session").
+_INSTRUMENTAL_PLACEHOLDERS = {"instrumental"}
+
+
+def is_instrumental(lyrics: Lyrics) -> bool:
+    """A fonte marcou como instrumental ou pôs só um aviso no lugar da letra."""
+    if lyrics.instrumental:
+        return True
+    text = (lyrics.text or "").strip().strip("[]()").strip().casefold()
+    return text in _INSTRUMENTAL_PLACEHOLDERS
+
+
+def with_lyrical_signals(
+    songs: Iterable[Song], lyrics: Iterable[Lyrics], classifier: Classifier
+) -> tuple[tuple[Song, ...], tuple[Exclusion, ...]]:
+    """Cada Song recebe o Lyrical Signal da letra da sua Canonical Track.
+
+    Uma Song cuja letra a fonte diz não existir (instrumental) sai do Ranking.
+    Uma Song cuja letra não foi encontrada fica, só sem Lyrical Signal.
+    """
+    by_track_id = {item.spotify_track_id: item for item in lyrics}
+    kept: list[Song] = []
+    excluded: list[Exclusion] = []
+    for song in songs:
+        found = by_track_id.get(song.canonical_track.id)
+        if found is not None and is_instrumental(found):
+            excluded.append(Exclusion(song.canonical_track, ExclusionReason.INSTRUMENTAL))
+            continue
+        if found is not None and found.text:
+            signal = lyrical_signal(found.text, classifier)
+            if signal is not None:
+                song = replace(song, lyrical_signal=signal, lyrical_source=found.source)
+        kept.append(song)
+    return tuple(kept), tuple(excluded)

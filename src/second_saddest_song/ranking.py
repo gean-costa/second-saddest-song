@@ -2,22 +2,31 @@
 
 `build_ranking` é o único seam testado do projeto. Nesta fase ele monta o
 Catalogue (Songs, Canonical Tracks, exclusões e Era) e calcula o Musical
-Signal de cada Song; o Lyrical Signal e o Sadness Score vêm depois.
+Signal e o Lyrical Signal de cada Song; o Sadness Score vem depois.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from second_saddest_song.catalogue import build_catalogue
-from second_saddest_song.model import Era, Exclusion, MusicalAttributes, Snapshot, Song, Track
-from second_saddest_song.signals import with_musical_signals
+from second_saddest_song.model import (
+    Era,
+    Exclusion,
+    Lyrics,
+    MusicalAttributes,
+    Snapshot,
+    Song,
+    Track,
+)
+from second_saddest_song.signals import Classifier, with_lyrical_signals, with_musical_signals
 
 __all__ = [
     "Classifier",
     "Era",
     "Exclusion",
+    "Lyrics",
     "MusicalAttributes",
     "Ranking",
     "Snapshot",
@@ -25,10 +34,6 @@ __all__ = [
     "Track",
     "build_ranking",
 ]
-
-Classifier = Callable[[str], float]
-"""Recebe uma estrofe e devolve a probabilidade de "sadness"."""
-
 
 @dataclass(frozen=True)
 class Ranking:
@@ -44,4 +49,8 @@ def build_ranking(
 ) -> Ranking:
     catalogue = build_catalogue(snapshot.tracks)
     songs = with_musical_signals(catalogue.songs, snapshot.musical_attributes)
-    return Ranking(songs=songs, exclusions=catalogue.exclusions)
+    songs, instrumentals = with_lyrical_signals(songs, snapshot.lyrics, classifier)
+    exclusions = sorted(
+        (*catalogue.exclusions, *instrumentals), key=lambda e: (e.track.title, e.track.id)
+    )
+    return Ranking(songs=songs, exclusions=tuple(exclusions))

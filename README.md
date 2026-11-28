@@ -81,7 +81,16 @@ O pipeline completo, descrito na spec ([#1](https://github.com/gean-costa/second
 4. **Lyrical Signal**: a letra é dividida em estrofes, com as repetições
    mantidas. Cada estrofe é classificada por um modelo de emoção local, e o
    resultado é a média da probabilidade de *sadness* ponderada pelo tamanho de
-   cada estrofe.
+   cada estrofe (em palavras).
+   - Uma estrofe com mais de 200 palavras é subdividida antes da classificação,
+     para caber no limite de 512 tokens do modelo.
+   - A letra é a da Canonical Track. A busca na LRCLIB é feita em três
+     tentativas, da mais exata para a mais solta: com álbum e duração, só com
+     duração e só com título e artista.
+   - Uma Song que a LRCLIB marca como instrumental, ou cuja "letra" é só o
+     aviso `Instrumental` (caso de "Session"), sai do Ranking com o motivo
+     "instrumental". Uma Song cuja letra não foi encontrada fica, só sem
+     Lyrical Signal.
 5. **Sadness Score**: `w · Musical Signal + (1 − w) · Lyrical Signal`, com
    `w = 0,5` por padrão. Quando só um dos sinais existe, o score vira um
    Partial Score. O desempate é determinístico: primeiro o score, depois o título.
@@ -119,7 +128,9 @@ src/second_saddest_song/
 ├── retry.py     # retry comum aos coletores: Retry-After, espera crescente
 ├── spotify.py   # coleta no Spotify: autenticação, paginação
 ├── reccobeats.py # coleta de valence e energy na ReccoBeats, por ID ou ISRC
-├── signals.py   # sinais de tristeza de cada Song (Musical Signal)
+├── lrclib.py    # coleta das letras na LRCLIB (só no SQLite local)
+├── emotion.py   # classificador de emoção real (modelo local, em CPU)
+├── signals.py   # sinais de tristeza de cada Song (Musical e Lyrical Signal)
 ├── store.py     # SQLite com as respostas brutas e o loader do snapshot
 ├── model.py     # tipos do domínio: Track, Song, Era, Exclusion, Snapshot
 ├── catalogue.py # regras do Catalogue: exclusões, agrupamento, Canonical Track, Era
@@ -131,7 +142,8 @@ O fluxo vai de uma ponta à outra assim:
 
 ```
 Spotify API ────┐
-ReccoBeats API ─┴─fetch─▶ SQLite (respostas brutas) ──load_snapshot──▶ Snapshot
+ReccoBeats API ─┼─fetch─▶ SQLite (respostas brutas) ──load_snapshot──▶ Snapshot
+LRCLIB API ─────┘
                                                                        │
                                                                  build_ranking
                                                                        │
@@ -171,14 +183,16 @@ uv run sss run   # coleta no Spotify e gera o report.md
 
 | Comando | O que faz |
 |---|---|
-| `uv run sss fetch` | Coleta no Spotify e na ReccoBeats só o que ainda não está no SQLite. |
+| `uv run sss fetch` | Coleta no Spotify, na ReccoBeats e na LRCLIB só o que ainda não está no SQLite, e baixa o modelo de emoção para o cache local. |
 | `uv run sss fetch --refresh` | Busca tudo de novo, em todas as fontes. |
-| `uv run sss fetch --refresh reccobeats` | Busca de novo só a fonte indicada (`spotify` ou `reccobeats`). |
+| `uv run sss fetch --refresh lrclib` | Busca de novo só a fonte indicada (`spotify`, `reccobeats` ou `lrclib`). |
 | `uv run sss report` | Gera o `report.md` só a partir do SQLite, sem rede. |
 | `uv run sss run` | Faz `fetch` e depois `report`. |
 
-A primeira coleta faz uma requisição por Track e leva alguns minutos. As
-seguintes são instantâneas.
+A primeira coleta faz uma requisição por Track no Spotify e até três por Song
+na LRCLIB, e baixa o modelo de emoção (cerca de 330 MB). Ela leva alguns minutos;
+as seguintes são instantâneas. O `report` classifica as estrofes em CPU, sem
+rede, usando o modelo do cache local.
 
 ## Dados locais e privacidade
 
@@ -211,15 +225,15 @@ O projeto é construído em fatias verticais, uma issue por fatia:
 | [#2](https://github.com/gean-costa/second-saddest-song/issues/2) | Esqueleto: catálogo do Spotify até o `report.md` | ✅ |
 | [#3](https://github.com/gean-costa/second-saddest-song/issues/3) | Regras do Catalogue: deduplicação, Canonical Track, exclusões, Era | ✅ |
 | [#4](https://github.com/gean-costa/second-saddest-song/issues/4) | Musical Signal via ReccoBeats | ✅ |
-| [#5](https://github.com/gean-costa/second-saddest-song/issues/5) | Lyrical Signal via LRCLIB e modelo de emoção | ⏳ |
+| [#5](https://github.com/gean-costa/second-saddest-song/issues/5) | Lyrical Signal via LRCLIB e modelo de emoção | ✅ |
 | [#6](https://github.com/gean-costa/second-saddest-song/issues/6) | Sadness Score, Partial Score e a Second Saddest Song | ⏳ |
 | [#7](https://github.com/gean-costa/second-saddest-song/issues/7) | Fontes de reserva: Kaggle e Genius | ⏳ |
 | [#8](https://github.com/gean-costa/second-saddest-song/issues/8) | Overrides: correções manuais com motivo | ⏳ |
 | [#9](https://github.com/gean-costa/second-saddest-song/issues/9) | Sensibilidade aos pesos e comparação com a lista de referência | ⏳ |
 
-Hoje, o `report.md` lista as Songs do Catalogue com a Era, a Canonical Track e o
-Musical Signal de cada uma (com a fonte), a cobertura do Musical Signal por Era
-e as Tracks excluídas com o motivo. Ainda não há Lyrical Signal nem Sadness Score.
+Hoje, o `report.md` lista as Songs do Catalogue com a Era, a Canonical Track, o
+Musical Signal e o Lyrical Signal de cada uma (com as fontes), a cobertura dos
+dois sinais por Era e as exclusões com o motivo. Ainda não há Sadness Score.
 
 ## Documentação relacionada
 

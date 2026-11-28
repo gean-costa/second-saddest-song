@@ -83,6 +83,7 @@ def _track(album: dict[str, Any], detail: dict[str, Any]) -> Track:
         album_type=album.get("album_type", ""),
         album_group=album.get("album_group", ""),
         artists=tuple(a["name"] for a in detail.get("artists", [])),
+        duration_ms=detail.get("duration_ms"),
     )
 
 

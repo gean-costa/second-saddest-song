@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 
 import httpx
 
@@ -35,11 +35,14 @@ class RetryingSender:
         self,
         request: Callable[[], httpx.Response],
         retry_once_if: Callable[[httpx.Response], bool] | None = None,
+        accept: Collection[int] = (),
     ) -> httpx.Response:
         """Envia `request` até dar certo ou esgotar as tentativas.
 
         `retry_once_if` permite uma nova tentativa imediata para uma resposta
         específica (ex.: 401 com token expirado, depois de renová-lo).
+        `accept` lista status de erro que são respostas válidas para a fonte
+        (ex.: 404 da LRCLIB, que quer dizer "letra não encontrada").
         """
         retried_once = False
         for attempt in range(MAX_ATTEMPTS):
@@ -52,6 +55,8 @@ class RetryingSender:
                 self._sleep(_backoff(attempt))
                 continue
 
+            if response.status_code in accept:
+                return response
             if retry_once_if is not None and not retried_once and retry_once_if(response):
                 retried_once = True
                 continue

@@ -31,6 +31,7 @@ class Track:
     album_type: str
     album_group: str
     artists: tuple[str, ...]
+    duration_ms: int | None = None
 
 
 @dataclass(frozen=True)
@@ -48,11 +49,25 @@ class MusicalAttributes:
 
 
 @dataclass(frozen=True)
+class Lyrics:
+    """A letra de uma gravação, como uma fonte externa a informou.
+
+    Fica só no SQLite local e em memória: nunca vai para o git nem para o relatório.
+    """
+
+    spotify_track_id: str
+    text: str | None
+    instrumental: bool
+    source: str
+
+
+@dataclass(frozen=True)
 class Snapshot:
     """Tudo o que foi coletado, montado em memória a partir do Store."""
 
     tracks: tuple[Track, ...] = ()
     musical_attributes: tuple[MusicalAttributes, ...] = ()
+    lyrics: tuple[Lyrics, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -65,6 +80,8 @@ class Song:
     era: Era
     musical_signal: float | None = None
     musical_source: str | None = None
+    lyrical_signal: float | None = None
+    lyrical_source: str | None = None
 
 
 class ExclusionReason(StrEnum):
@@ -76,6 +93,7 @@ class ExclusionReason(StrEnum):
     REMIX = "remix"
     DEMO = "demo"
     VOCALS_OR_INSTRUMENTAL_ONLY = "a cappella ou instrumental"
+    INSTRUMENTAL = "instrumental"
 
     @property
     def describes_recording(self) -> bool:
@@ -91,7 +109,8 @@ class ExclusionReason(StrEnum):
 
 @dataclass(frozen=True)
 class Exclusion:
-    """Uma Track que ficou fora do Catalogue, com o motivo."""
+    """Uma Track que ficou fora do Catalogue (ou uma Song que ficou fora do
+    Ranking, registrada pela sua Canonical Track), com o motivo."""
 
     track: Track
     reason: ExclusionReason

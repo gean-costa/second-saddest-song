@@ -1,5 +1,5 @@
-"""CLI: `sss fetch` coleta (Spotify e ReccoBeats), `sss report` gera o relatório sem rede,
-`sss run` faz os dois."""
+"""CLI: `sss fetch` coleta (Spotify, ReccoBeats, LRCLIB e o modelo de emoção),
+`sss report` gera o relatório sem rede, `sss run` faz os dois."""
 
 from __future__ import annotations
 
@@ -9,17 +9,14 @@ from collections.abc import Sequence
 
 import httpx
 
-from second_saddest_song import config, reccobeats, spotify
+from second_saddest_song import config, emotion, lrclib, reccobeats, spotify
+from second_saddest_song.catalogue import build_catalogue
 from second_saddest_song.ranking import build_ranking
 from second_saddest_song.report import render_report
 from second_saddest_song.store import MissingData, RawStore, load_snapshot
 
 
-def _classifier_not_wired(_stanza: str) -> float:
-    raise NotImplementedError("O Lyrical Signal ainda não foi implementado.")
-
-
-FETCH_SOURCES = ("spotify", "reccobeats")
+FETCH_SOURCES = ("spotify", "reccobeats", "lrclib")
 
 
 def fetch(refresh: Sequence[str]) -> None:
@@ -46,6 +43,22 @@ def fetch(refresh: Sequence[str]) -> None:
             f"({requests} requisições de rede)."
         )
 
+        # A letra é buscada só para a Canonical Track de cada Song do Catalogue.
+        canonical_tracks = [song.canonical_track for song in build_catalogue(snapshot.tracks).songs]
+        found, requests = lrclib.fetch_lyrics(
+            store,
+            canonical_tracks,
+            lrclib.LrclibClient,
+            refresh="lrclib" in refresh,
+        )
+        print(
+            f"LRCLIB: {found} de {len(canonical_tracks)} Songs encontradas "
+            f"({requests} requisições de rede)."
+        )
+
+    emotion.download_model()
+    print(f"Modelo de emoção no cache local: {emotion.MODEL}.")
+
 
 def report() -> None:
     if not config.DB_PATH.exists():
@@ -53,7 +66,7 @@ def report() -> None:
     with RawStore.open(config.DB_PATH) as store:
         snapshot = load_snapshot(store, config.ARTIST_ID)
     ranking = build_ranking(
-        snapshot, classifier=_classifier_not_wired, overrides=(), weights=0.5
+        snapshot, classifier=emotion.EmotionClassifier(), overrides=(), weights=0.5
     )
     config.REPORT_PATH.write_text(render_report(ranking), encoding="utf-8")
     print(f"{config.REPORT_PATH.name}: {len(ranking.songs)} Songs.")
@@ -76,7 +89,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             ),
         )
 
-    add_refresh(commands.add_parser("fetch", help="coleta o Spotify e a ReccoBeats"))
+    add_refresh(
+        commands.add_parser("fetch", help="coleta Spotify, ReccoBeats e LRCLIB e baixa o modelo")
+    )
     commands.add_parser("report", help="gera o report.md só a partir do SQLite")
     add_refresh(commands.add_parser("run", help="coleta e depois gera o report.md"))
 
@@ -87,7 +102,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             fetch(refresh=() if refresh is None else (refresh or FETCH_SOURCES))
         if args.command in ("report", "run"):
             report()
-    except (config.MissingCredentials, MissingData) as error:
+    except (config.MissingCredentials, MissingData, emotion.ModelNotDownloaded) as error:
         print(f"erro: {error}", file=sys.stderr)
         return 1
     except httpx.HTTPStatusError as error:

@@ -12,10 +12,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from second_saddest_song import reccobeats, spotify
+from second_saddest_song import lrclib, reccobeats, spotify
 from second_saddest_song.model import Snapshot
 
-SOURCES = ("spotify", "reccobeats")
+SOURCES = ("spotify", "reccobeats", "lrclib")
 
 
 class MissingData(LookupError):
@@ -59,10 +59,14 @@ class RawStore:
 
     def bodies(self, source: str) -> list[dict[str, Any]]:
         """Todas as respostas guardadas de uma fonte, em ordem de recurso."""
+        return [body for _, body in self.records(source)]
+
+    def records(self, source: str) -> list[tuple[str, dict[str, Any]]]:
+        """Pares (recurso, resposta) de uma fonte, em ordem de recurso."""
         rows = self._db.execute(
-            f"SELECT body FROM {_table(source)} ORDER BY resource"
+            f"SELECT resource, body FROM {_table(source)} ORDER BY resource"
         ).fetchall()
-        return [json.loads(row[0]) for row in rows]
+        return [(row[0], json.loads(row[1])) for row in rows]
 
     def put(self, source: str, resource: str, body: dict[str, Any]) -> None:
         self._db.execute(
@@ -96,4 +100,5 @@ def load_snapshot(store: RawStore, artist_id: str) -> Snapshot:
         musical_attributes=tuple(
             reccobeats.musical_attributes(store.bodies(reccobeats.SOURCE))
         ),
+        lyrics=tuple(lrclib.lyrics(store.records(lrclib.SOURCE))),
     )

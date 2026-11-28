@@ -29,28 +29,34 @@ def render_report(ranking: Ranking) -> str:
         f"# Second Saddest Song: {ARTIST_NAME}",
         "",
         "> Ainda não há Sadness Score: as Songs estão em ordem alfabética.",
+        "> As letras nunca aparecem aqui: só o Lyrical Signal calculado a partir delas.",
         "",
-        f"- Songs no Catalogue: {len(songs)}",
+        f"- Songs no Ranking: {len(songs)}",
         *(f"  - Era {era}: {len(by_era[era])}" for era in eras),
         f"- Tracks excluídas: {len(ranking.exclusions)}",
         "",
         "## Cobertura",
         "",
-        "| Era | Musical Signal |",
-        "|-----|----------------|",
+        "| Era | Musical Signal | Lyrical Signal |",
+        "|-----|----------------|----------------|",
     ]
-    for era in eras:
-        in_era = by_era[era]
-        with_signal = sum(1 for s in in_era if s.musical_signal is not None)
-        lines.append(f"| {era} | {_coverage(with_signal, len(in_era))} |")
-    total_with_signal = sum(1 for s in songs if s.musical_signal is not None)
+
+    def coverage_row(label: str, group: list[Song]) -> str:
+        musical = sum(1 for s in group if s.musical_signal is not None)
+        lyrical = sum(1 for s in group if s.lyrical_signal is not None)
+        return (
+            f"| {label} | {_coverage(musical, len(group))} "
+            f"| {_coverage(lyrical, len(group))} |"
+        )
+
+    lines += [coverage_row(str(era), by_era[era]) for era in eras]
     lines += [
-        f"| **Total** | {_coverage(total_with_signal, len(songs))} |",
+        coverage_row("**Total**", list(songs)),
         "",
         "## Songs",
         "",
-        "| # | Song | Era | Canonical Track | Tracks | Musical Signal | Fonte |",
-        "|---|------|-----|-----------------|--------|----------------|-------|",
+        "| # | Song | Era | Canonical Track | Tracks | Musical Signal | Fonte | Lyrical Signal | Fonte |",
+        "|---|------|-----|-----------------|--------|----------------|-------|----------------|-------|",
     ]
     for position, song in enumerate(songs, start=1):
         canonical = song.canonical_track
@@ -58,7 +64,8 @@ def render_report(ranking: Ranking) -> str:
             f"| {position} | {_cell(song.title)} | {song.era} "
             f"| {_cell(canonical.album_name)} ({canonical.release_date}) "
             f"| {len(song.tracks)} | {_signal(song.musical_signal)} "
-            f"| {song.musical_source or '—'} |"
+            f"| {song.musical_source or '—'} "
+            f"| {_signal(song.lyrical_signal)} | {song.lyrical_source or '—'} |"
         )
 
     lines += [
