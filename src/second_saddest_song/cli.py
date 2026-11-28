@@ -11,7 +11,9 @@ import httpx
 
 from second_saddest_song import config, emotion, lrclib, reccobeats, spotify
 from second_saddest_song.catalogue import build_catalogue
+from second_saddest_song.checks import reference_check, sensitivity
 from second_saddest_song.overrides_file import InvalidOverrides, load_overrides
+from second_saddest_song.reference import InvalidReferenceList, load_reference_list
 from second_saddest_song.ranking import build_ranking
 from second_saddest_song.report import render_report
 from second_saddest_song.store import MissingData, RawStore, load_snapshot
@@ -67,16 +69,25 @@ def report() -> None:
     if not config.DB_PATH.exists():
         raise MissingData(f"{config.DB_PATH} não existe. Rode `uv run sss fetch` primeiro.")
     overrides = load_overrides(config.OVERRIDES_PATH)
+    reference = load_reference_list(config.REFERENCE_LIST_PATH)
     with RawStore.open(config.DB_PATH) as store:
         snapshot = load_snapshot(store, config.ARTIST_ID)
-    ranking = build_ranking(
-        snapshot,
-        classifier=emotion.EmotionClassifier(),
-        overrides=overrides,
-        weights=config.MUSICAL_WEIGHT,
-    )
+    classifier = emotion.EmotionClassifier()  # um só, para classificar cada estrofe uma vez
+    # O peso principal e os da sensibilidade, sem repetir (a ordem fica a de config).
+    distinct_weights = dict.fromkeys((config.MUSICAL_WEIGHT, *config.SENSITIVITY_WEIGHTS))
+    rankings = {
+        w: build_ranking(snapshot, classifier=classifier, overrides=overrides, weights=w)
+        for w in distinct_weights
+    }
+    ranking = rankings[config.MUSICAL_WEIGHT]
     config.REPORT_PATH.write_text(
-        render_report(ranking, musical_weight=config.MUSICAL_WEIGHT), encoding="utf-8"
+        render_report(
+            ranking,
+            musical_weight=config.MUSICAL_WEIGHT,
+            sensitivity=sensitivity(rankings),
+            reference=reference_check(ranking, reference),
+        ),
+        encoding="utf-8",
     )
     second = ranking.second_saddest_song
     answer = f' Second Saddest Song: "{second.title}".' if second else ""
@@ -118,6 +129,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         MissingData,
         emotion.ModelNotDownloaded,
         InvalidOverrides,
+        InvalidReferenceList,
     ) as error:
         print(f"erro: {error}", file=sys.stderr)
         return 1

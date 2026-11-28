@@ -130,6 +130,17 @@ que fiquem no topo do Ranking (tristes) e no fundo (não tristes). Ele foi
 fixado **antes** de qualquer execução com dados reais, para servir de checagem
 independente do Ranking. Ele não pode ser ajustado depois que o resultado é visto.
 
+O relatório mostra a posição de cada Song da lista no Ranking 50/50 e destaca as
+que contrariam a expectativa: tristes fora do top 10 e não tristes dentro dele.
+Uma Song da lista que não está no Ranking aparece com o motivo (a exclusão, ou
+"não encontrada no Catalogue").
+
+### Sensibilidade aos pesos
+
+O relatório roda o Ranking também com os pesos 30/70 e 70/30 (Musical/Lyrical),
+mostra a Second Saddest Song em cada caso e diz se a resposta é estável, isto é,
+se a mesma Song é a #2 nos três.
+
 ## Fontes de dados
 
 Desde 27/11/2024, o Spotify não fornece mais `valence` e `energy` para apps novos.
@@ -156,6 +167,8 @@ src/second_saddest_song/
 ├── emotion.py   # classificador de emoção real (modelo local, em CPU)
 ├── signals.py   # sinais de tristeza de cada Song (Musical e Lyrical Signal)
 ├── scoring.py   # Sadness Score, Partial Score e a ordem do Ranking
+├── checks.py    # sensibilidade aos pesos e comparação com a lista de referência
+├── reference.py # leitura do reference_list.toml
 ├── store.py     # SQLite com as respostas brutas e o loader do snapshot
 ├── model.py     # tipos do domínio: Track, Song, Era, Exclusion, Snapshot
 ├── catalogue.py # regras do Catalogue: exclusões, agrupamento, Canonical Track, Era, Overrides
@@ -255,9 +268,11 @@ O projeto é construído em fatias verticais, uma issue por fatia:
 | [#6](https://github.com/gean-costa/second-saddest-song/issues/6) | Sadness Score, Partial Score e a Second Saddest Song | ✅ |
 | [#7](https://github.com/gean-costa/second-saddest-song/issues/7) | Fontes de reserva: Kaggle e Genius | ⏳ |
 | [#8](https://github.com/gean-costa/second-saddest-song/issues/8) | Overrides: correções manuais com motivo | ✅ |
-| [#9](https://github.com/gean-costa/second-saddest-song/issues/9) | Sensibilidade aos pesos e comparação com a lista de referência | ⏳ |
+| [#9](https://github.com/gean-costa/second-saddest-song/issues/9) | Sensibilidade aos pesos e comparação com a lista de referência | ✅ |
 
-Hoje, o `report.md` declara a Second Saddest Song e mostra o Ranking completo:
+Falta só a #7 (fontes de reserva). O `report.md` declara a Second Saddest Song, mostra
+se ela muda com os pesos 30/70 e 70/30, compara o Ranking com a lista de
+referência e mostra o Ranking completo:
 posição, Era, Musical Signal, Lyrical Signal, Sadness Score e marca de Partial
 Score de cada Song, com as fontes, além da cobertura dos dois sinais por Era,
 das exclusões com o motivo e dos Overrides aplicados ou sem correspondência. O

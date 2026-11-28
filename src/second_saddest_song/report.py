@@ -6,6 +6,9 @@ SQLite gera sempre o mesmo `report.md`.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
+from second_saddest_song.checks import TOP, ReferenceEntry, Sensitivity
 from second_saddest_song.config import ARTIST_NAME
 from second_saddest_song.ranking import Era, Ranking, Song
 
@@ -41,11 +44,93 @@ def _answer(ranking: Ranking, musical_weight: float) -> list[str]:
     ]
 
 
+def _weights(musical_weight: float) -> str:
+    return f"{musical_weight:.0%}/{1 - musical_weight:.0%}"
+
+
+def _quoted(titles: Sequence[str]) -> str:
+    return ", ".join(f'"{_cell(t)}"' for t in titles)
+
+
+def _sensitivity(result: Sensitivity) -> list[str]:
+    lines = [
+        "## Sensibilidade aos pesos",
+        "",
+        "A mesma análise com outros pesos (Musical Signal/Lyrical Signal):",
+        "",
+        "| Pesos | Second Saddest Song | Sadness Score |",
+        "|-------|---------------------|---------------|",
+    ]
+    for weight, song in result.second_by_weight:
+        title = _cell(song.title) if song else "—"
+        score = _signal(song.sadness_score) if song else "—"
+        lines.append(f"| {_weights(weight)} | {title} | {score} |")
+    count = len(result.second_by_weight)
+    titles = sorted({song.title for _, song in result.second_by_weight if song})
+    lines.append("")
+    if result.weights_without_second:
+        missing = ", ".join(_weights(w) for w in result.weights_without_second)
+        lines.append(
+            f"**Não dá para avaliar a estabilidade:** com os pesos {missing}, o Ranking "
+            "não tem uma #2."
+        )
+    elif result.is_stable:
+        lines.append(f"**A resposta é estável:** a mesma Song é a #2 com os {count} pesos.")
+    else:
+        lines.append(
+            f"**A resposta não é estável:** a #2 muda conforme o peso ({_quoted(titles)})."
+        )
+    return lines
+
+
+def _reference(entries: Sequence[ReferenceEntry], musical_weight: float) -> list[str]:
+    lines = [
+        "## Lista de referência",
+        "",
+        "Fixada antes de qualquer resultado (`reference_list.toml`). Espera-se que as",
+        f"tristes fiquem no top {TOP} do Ranking {_weights(musical_weight)} e as não tristes "
+        "fiquem fora dele.",
+        "",
+        "| Song | Esperada como | Posição | Resultado |",
+        "|------|---------------|---------|-----------|",
+    ]
+    for entry in entries:
+        expected = "triste" if entry.expected_sad else "não triste"
+        if entry.position is None:
+            position, result = "—", f"⚠️ fora do Ranking: {_cell(entry.absence_reason or '')}"
+        else:
+            position = f"#{entry.position}"
+            result = "⚠️ contraria a expectativa" if entry.contradicts_expectation else "ok"
+        lines.append(f"| {_cell(entry.title)} | {expected} | {position} | {result} |")
+
+    sad_out = [e for e in entries if e.expected_sad and e.contradicts_expectation]
+    not_sad_in = [e for e in entries if not e.expected_sad and e.contradicts_expectation]
+    absent = [e for e in entries if e.position is None]
+    lines.append("")
+    if not sad_out and not not_sad_in:
+        lines.append("Todas as Songs da lista que estão no Ranking ficaram onde se esperava.")
+    if sad_out:
+        lines.append(f"**Tristes fora do top {TOP}:** {_quoted([e.title for e in sad_out])}.")
+    if not_sad_in:
+        lines.append(f"**Não tristes no top {TOP}:** {_quoted([e.title for e in not_sad_in])}.")
+    if absent:
+        lines.append(
+            f"**Fora do Ranking** (o motivo está na tabela): {_quoted([e.title for e in absent])}."
+        )
+    return lines
+
+
 def _signal_with_source(value: float | None, source: str | None) -> str:
     return "—" if value is None else f"{value:.3f} ({source})"
 
 
-def render_report(ranking: Ranking, musical_weight: float) -> str:
+def render_report(
+    ranking: Ranking,
+    musical_weight: float,
+    sensitivity: Sensitivity | None = None,
+    reference: Sequence[ReferenceEntry] | None = None,
+) -> str:
+    """O relatório do Ranking com o peso principal, com as checagens opcionais."""
     songs = ranking.songs
     by_era: dict[Era, list[Song]] = {}
     for song in songs:
@@ -58,6 +143,8 @@ def render_report(ranking: Ranking, musical_weight: float) -> str:
         "",
         "> As letras nunca aparecem aqui: só o Lyrical Signal calculado a partir delas.",
         "",
+        *(_sensitivity(sensitivity) + [""] if sensitivity else []),
+        *(_reference(reference, musical_weight) + [""] if reference is not None else []),
         "## Resumo",
         "",
         f"- Songs no Ranking: {len(songs)}",

@@ -10,12 +10,15 @@ ARTIST_ID = "6XyY86QOPPrYVGvF9ch6wz"  # Linkin Park no Spotify
 ARTIST_NAME = "Linkin Park"
 # Peso do Musical Signal no Sadness Score; o Lyrical Signal fica com o complemento.
 MUSICAL_WEIGHT = 0.5
+# Pesos da análise de sensibilidade (o principal primeiro).
+SENSITIVITY_WEIGHTS = (0.5, 0.3, 0.7)
 
 ROOT = Path(__file__).resolve().parents[2]  # raiz do repositório (layout src/)
 DATA_DIR = ROOT / "data"
 DB_PATH = DATA_DIR / "second_saddest_song.sqlite3"
 REPORT_PATH = ROOT / "report.md"
 OVERRIDES_PATH = ROOT / "overrides.toml"
+REFERENCE_LIST_PATH = ROOT / "reference_list.toml"
 ENV_PATH = ROOT / ".env"
 
 

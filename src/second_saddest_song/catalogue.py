@@ -58,6 +58,11 @@ def display_title(title: str) -> str:
     return _QUALIFIER.sub(strip, title).strip()
 
 
+def base_title(title: str) -> str:
+    """O título sem nenhum qualificador ("Faint (Live)" vira "faint"), para comparação."""
+    return grouping_title(_QUALIFIER.sub("", title))
+
+
 def grouping_title(title: str) -> str:
     """A chave de agrupamento: o título da Song sem diferenças de caixa e espaços."""
     text = display_title(title).casefold().replace("’", "'")
