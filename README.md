@@ -104,6 +104,25 @@ O pipeline completo, descrito na spec ([#1](https://github.com/gean-costa/second
    - uma análise de sensibilidade aos pesos (50/50, 30/70 e 70/30);
    - a comparação com a [lista de referência](#lista-de-referência).
 
+### Overrides
+
+As regras automáticas erram em alguns casos, como intros e instrumentais sem
+marcador no título ("Foreword", "Wake"). O arquivo
+[`overrides.toml`](overrides.toml), versionado, guarda as correções manuais.
+Cada uma identifica a Song pelo título (comparado já normalizado) ou por um ID
+de Track, tem uma ação e um motivo obrigatório:
+
+| Ação | Efeito |
+|---|---|
+| `include` | Traz de volta uma Track que as regras excluíram. |
+| `exclude` | Tira a Song do Catalogue. |
+| `instrumental` | Tira a Song do Ranking como instrumental, mesmo que ela tenha letra. |
+
+Os Overrides prevalecem sobre as regras automáticas. O `report.md` lista cada
+Override aplicado com o motivo, e também os que não corresponderam a nenhuma
+Song (provável erro de digitação). Um arquivo inválido (ação desconhecida, sem
+`reason`) faz o comando falhar com uma mensagem que aponta a entrada errada.
+
 ### Lista de referência
 
 O arquivo [`reference_list.toml`](reference_list.toml) traz Songs que se espera
@@ -139,7 +158,8 @@ src/second_saddest_song/
 ├── scoring.py   # Sadness Score, Partial Score e a ordem do Ranking
 ├── store.py     # SQLite com as respostas brutas e o loader do snapshot
 ├── model.py     # tipos do domínio: Track, Song, Era, Exclusion, Snapshot
-├── catalogue.py # regras do Catalogue: exclusões, agrupamento, Canonical Track, Era
+├── catalogue.py # regras do Catalogue: exclusões, agrupamento, Canonical Track, Era, Overrides
+├── overrides_file.py # leitura e validação do overrides.toml
 ├── ranking.py   # núcleo: build_ranking(snapshot, classifier, overrides, weights)
 └── report.py    # gera o report.md a partir do Ranking
 ```
@@ -234,13 +254,14 @@ O projeto é construído em fatias verticais, uma issue por fatia:
 | [#5](https://github.com/gean-costa/second-saddest-song/issues/5) | Lyrical Signal via LRCLIB e modelo de emoção | ✅ |
 | [#6](https://github.com/gean-costa/second-saddest-song/issues/6) | Sadness Score, Partial Score e a Second Saddest Song | ✅ |
 | [#7](https://github.com/gean-costa/second-saddest-song/issues/7) | Fontes de reserva: Kaggle e Genius | ⏳ |
-| [#8](https://github.com/gean-costa/second-saddest-song/issues/8) | Overrides: correções manuais com motivo | ⏳ |
+| [#8](https://github.com/gean-costa/second-saddest-song/issues/8) | Overrides: correções manuais com motivo | ✅ |
 | [#9](https://github.com/gean-costa/second-saddest-song/issues/9) | Sensibilidade aos pesos e comparação com a lista de referência | ⏳ |
 
 Hoje, o `report.md` declara a Second Saddest Song e mostra o Ranking completo:
 posição, Era, Musical Signal, Lyrical Signal, Sadness Score e marca de Partial
-Score de cada Song, com as fontes, além da cobertura dos dois sinais por Era e
-das exclusões com o motivo. O mesmo SQLite gera sempre o mesmo `report.md`.
+Score de cada Song, com as fontes, além da cobertura dos dois sinais por Era,
+das exclusões com o motivo e dos Overrides aplicados ou sem correspondência. O
+mesmo SQLite gera sempre o mesmo `report.md`.
 
 ## Documentação relacionada
 

@@ -10,12 +10,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from second_saddest_song.catalogue import build_catalogue
+from second_saddest_song.catalogue import build_catalogue, matching_overrides, override_matches_song
 from second_saddest_song.model import (
     Era,
     Exclusion,
     Lyrics,
     MusicalAttributes,
+    Override,
+    OverrideAction,
     Snapshot,
     Song,
     Track,
@@ -29,6 +31,8 @@ __all__ = [
     "Exclusion",
     "Lyrics",
     "MusicalAttributes",
+    "Override",
+    "OverrideAction",
     "Ranking",
     "Snapshot",
     "Song",
@@ -42,6 +46,8 @@ class Ranking:
 
     songs: tuple[Song, ...] = ()
     exclusions: tuple[Exclusion, ...] = ()
+    applied_overrides: tuple[Override, ...] = ()
+    unmatched_overrides: tuple[Override, ...] = ()
 
     @property
     def second_saddest_song(self) -> Song | None:
@@ -52,15 +58,31 @@ class Ranking:
 def build_ranking(
     snapshot: Snapshot,
     classifier: Classifier,
-    overrides: Sequence[object],
+    overrides: Sequence[Override],
     weights: float = 0.5,
 ) -> Ranking:
-    catalogue = build_catalogue(snapshot.tracks)
+    catalogue = build_catalogue(snapshot.tracks, overrides)
     songs = with_musical_signals(catalogue.songs, snapshot.musical_attributes)
-    songs, instrumentals = with_lyrical_signals(songs, snapshot.lyrics, classifier)
+    applied = set(catalogue.applied_overrides)
+
+    def kept_by_override(song: Song) -> bool:
+        matching = matching_overrides(
+            overrides, [OverrideAction.INCLUDE], lambda o: override_matches_song(o, song)
+        )
+        applied.update(matching)
+        return bool(matching)
+
+    songs, instrumentals = with_lyrical_signals(
+        songs, snapshot.lyrics, classifier, kept_by_override
+    )
     ranked, without_signal = scored_and_ordered(songs, weights)
     exclusions = sorted(
         (*catalogue.exclusions, *instrumentals, *without_signal),
         key=lambda e: (e.track.title, e.track.id),
     )
-    return Ranking(songs=ranked, exclusions=tuple(exclusions))
+    return Ranking(
+        songs=ranked,
+        exclusions=tuple(exclusions),
+        applied_overrides=tuple(o for o in overrides if o in applied),
+        unmatched_overrides=tuple(o for o in overrides if o not in applied),
+    )

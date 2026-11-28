@@ -12,6 +12,6 @@ A aproximação funciona porque todas as inéditas da época do Chester lançada
 
 ## Consequences
 
-- Uma inédita da época do Chester lançada depois de 05/09/2024 (numa edição de aniversário futura, por exemplo) cairia na Era da Emily sem aviso. Casos assim se corrigem por Override (#8).
-- Datas vagas (só o ano ou o mês) são levadas para o fim do período antes da comparação. Uma Canonical Track com data `2024`, sem mês, cairia na Era da Emily; esse caso também se corrige por Override.
+- Uma inédita da época do Chester lançada depois de 05/09/2024 (numa edição de aniversário futura, por exemplo) cairia na Era da Emily sem aviso. Casos assim vão exigir um Override de Era, que ainda não existe: o #8 implementou só `include`, `exclude` e `instrumental`.
+- Datas vagas (só o ano ou o mês) são levadas para o fim do período antes da comparação. Uma Canonical Track com data `2024`, sem mês, cairia na Era da Emily; esse caso também vai exigir o Override de Era.
 - A regra está em `EMILY_ERA_START`, em `src/second_saddest_song/catalogue.py`.

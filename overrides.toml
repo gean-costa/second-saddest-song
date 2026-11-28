@@ -1,0 +1,74 @@
+# Overrides: correções manuais para os casos em que as regras automáticas erram.
+# Eles prevalecem sobre as regras, e o report.md lista cada um com o motivo,
+# além dos que não corresponderam a nenhuma Song (provável erro de digitação).
+#
+# Cada entrada:
+#   title    = "Título da Song"     # comparado já normalizado (caixa, "Remastered"...)
+#   track_id = "ID da Track"        # ou o ID de uma Track do Spotify, no lugar do título
+#   action   = "include"            # traz de volta uma Track que as regras excluíram
+#            | "exclude"            # tira a Song do Catalogue
+#            | "instrumental"       # tira a Song do Ranking como instrumental
+#   reason   = "por quê"            # obrigatório
+#
+# As entradas abaixo são intros, interlúdios e instrumentais conhecidos que não
+# têm marcador no título, então as regras automáticas não os pegam.
+
+[[override]]
+title = "Cure for the Itch"
+action = "instrumental"
+reason = "Faixa instrumental de Hybrid Theory (turntablism e samples, sem vocal cantado)."
+
+[[override]]
+title = "Foreword"
+action = "exclude"
+reason = "Intro de Meteora, sem vocal cantado."
+
+[[override]]
+title = "Wake"
+action = "instrumental"
+reason = "Abertura instrumental de Minutes to Midnight."
+
+[[override]]
+title = "The Requiem"
+action = "exclude"
+reason = "Intro de A Thousand Suns."
+
+[[override]]
+title = "The Radiance"
+action = "exclude"
+reason = "Interlúdio de A Thousand Suns (trecho falado de Oppenheimer)."
+
+[[override]]
+title = "Empty Spaces"
+action = "exclude"
+reason = "Interlúdio de A Thousand Suns, sem vocal cantado."
+
+[[override]]
+title = "Jornada del Muerto"
+action = "exclude"
+reason = "Interlúdio de A Thousand Suns."
+
+[[override]]
+title = "Wisdom, Justice, and Love"
+action = "exclude"
+reason = "Interlúdio de A Thousand Suns (discurso de Martin Luther King Jr.)."
+
+[[override]]
+title = "Tinfoil"
+action = "instrumental"
+reason = "Interlúdio instrumental de Living Things que abre \"Powerless\"."
+
+[[override]]
+title = "Drawbar"
+action = "instrumental"
+reason = "Faixa instrumental de The Hunting Party."
+
+[[override]]
+title = "The Summoning"
+action = "exclude"
+reason = "Interlúdio instrumental de The Hunting Party."
+
+[[override]]
+title = "Given Up - Third Encore Session"
+action = "exclude"
+reason = "Versão alternativa de \"Given Up\" (sessão ao vivo Third Encore), não a gravação de estúdio."

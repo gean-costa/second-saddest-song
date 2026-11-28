@@ -64,6 +64,12 @@ def render_report(ranking: Ranking, musical_weight: float) -> str:
         *(f"  - Era {era}: {len(by_era[era])}" for era in eras),
         f"  - com Partial Score: {sum(1 for s in songs if s.is_partial_score)}",
         f"- Exclusões: {len(ranking.exclusions)}",
+        f"- Overrides aplicados: {len(ranking.applied_overrides)}"
+        + (
+            f" ({len(ranking.unmatched_overrides)} sem correspondência)"
+            if ranking.unmatched_overrides
+            else ""
+        ),
         "",
         "## Cobertura",
         "",
@@ -117,7 +123,27 @@ def render_report(ranking: Ranking, musical_weight: float) -> str:
         track = exclusion.track
         lines.append(
             f"| {_cell(track.title)} | {_cell(track.album_name)} ({track.release_date}) "
-            f"| {_cell(exclusion.reason)} |"
+            f"| {_cell(exclusion.description)} |"
         )
+
+    lines += [
+        "",
+        "## Overrides",
+        "",
+        "Correções manuais de `overrides.toml`, que prevalecem sobre as regras automáticas.",
+        "",
+        "| Song | Ação | Motivo |",
+        "|------|------|--------|",
+    ]
+    lines += [
+        f"| {_cell(o.target)} | {o.action} | {_cell(o.reason)} |" for o in ranking.applied_overrides
+    ]
+    if ranking.unmatched_overrides:
+        lines += [
+            "",
+            "**Sem correspondência** (nenhuma Song bate com eles; confira a grafia):",
+            "",
+            *(f"- {_cell(o.target)} ({o.action}): {_cell(o.reason)}" for o in ranking.unmatched_overrides),
+        ]
     lines.append("")
     return "\n".join(lines)

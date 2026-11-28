@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]  # raiz do repositório (layout src/)
 DATA_DIR = ROOT / "data"
 DB_PATH = DATA_DIR / "second_saddest_song.sqlite3"
 REPORT_PATH = ROOT / "report.md"
+OVERRIDES_PATH = ROOT / "overrides.toml"
 ENV_PATH = ROOT / ".env"
 
 

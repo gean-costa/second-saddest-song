@@ -123,11 +123,15 @@ def is_instrumental(lyrics: Lyrics) -> bool:
 
 
 def with_lyrical_signals(
-    songs: Iterable[Song], lyrics: Iterable[Lyrics], classifier: Classifier
+    songs: Iterable[Song],
+    lyrics: Iterable[Lyrics],
+    classifier: Classifier,
+    kept_by_override: Callable[[Song], bool] = lambda song: False,
 ) -> tuple[tuple[Song, ...], tuple[Exclusion, ...]]:
     """Cada Song recebe o Lyrical Signal da letra da sua Canonical Track.
 
-    Uma Song cuja letra a fonte diz não existir (instrumental) sai do Ranking.
+    Uma Song cuja letra a fonte diz não existir (instrumental) sai do Ranking,
+    a menos que um Override `include` a mantenha (`kept_by_override`).
     Uma Song cuja letra não foi encontrada fica, só sem Lyrical Signal.
     """
     by_track_id = {item.spotify_track_id: item for item in lyrics}
@@ -135,7 +139,7 @@ def with_lyrical_signals(
     excluded: list[Exclusion] = []
     for song in songs:
         found = by_track_id.get(song.canonical_track.id)
-        if found is not None and is_instrumental(found):
+        if found is not None and is_instrumental(found) and not kept_by_override(song):
             excluded.append(Exclusion(song.canonical_track, ExclusionReason.INSTRUMENTAL))
             continue
         if found is not None and found.text:

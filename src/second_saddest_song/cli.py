@@ -11,6 +11,7 @@ import httpx
 
 from second_saddest_song import config, emotion, lrclib, reccobeats, spotify
 from second_saddest_song.catalogue import build_catalogue
+from second_saddest_song.overrides_file import InvalidOverrides, load_overrides
 from second_saddest_song.ranking import build_ranking
 from second_saddest_song.report import render_report
 from second_saddest_song.store import MissingData, RawStore, load_snapshot
@@ -43,8 +44,10 @@ def fetch(refresh: Sequence[str]) -> None:
             f"({requests} requisições de rede)."
         )
 
-        # A letra é buscada só para a Canonical Track de cada Song do Catalogue.
-        canonical_tracks = [song.canonical_track for song in build_catalogue(snapshot.tracks).songs]
+        # A letra é buscada só para a Canonical Track de cada Song do Catalogue
+        # (com os Overrides, para incluir as Tracks que eles trazem de volta).
+        catalogue = build_catalogue(snapshot.tracks, load_overrides(config.OVERRIDES_PATH))
+        canonical_tracks = [song.canonical_track for song in catalogue.songs]
         found, requests = lrclib.fetch_lyrics(
             store,
             canonical_tracks,
@@ -63,12 +66,13 @@ def fetch(refresh: Sequence[str]) -> None:
 def report() -> None:
     if not config.DB_PATH.exists():
         raise MissingData(f"{config.DB_PATH} não existe. Rode `uv run sss fetch` primeiro.")
+    overrides = load_overrides(config.OVERRIDES_PATH)
     with RawStore.open(config.DB_PATH) as store:
         snapshot = load_snapshot(store, config.ARTIST_ID)
     ranking = build_ranking(
         snapshot,
         classifier=emotion.EmotionClassifier(),
-        overrides=(),
+        overrides=overrides,
         weights=config.MUSICAL_WEIGHT,
     )
     config.REPORT_PATH.write_text(
@@ -109,7 +113,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             fetch(refresh=() if refresh is None else (refresh or FETCH_SOURCES))
         if args.command in ("report", "run"):
             report()
-    except (config.MissingCredentials, MissingData, emotion.ModelNotDownloaded) as error:
+    except (
+        config.MissingCredentials,
+        MissingData,
+        emotion.ModelNotDownloaded,
+        InvalidOverrides,
+    ) as error:
         print(f"erro: {error}", file=sys.stderr)
         return 1
     except httpx.HTTPStatusError as error:

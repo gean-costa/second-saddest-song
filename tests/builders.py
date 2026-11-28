@@ -6,6 +6,7 @@ from second_saddest_song.ranking import (
     Classifier,
     Lyrics,
     MusicalAttributes,
+    Override,
     Ranking,
     Snapshot,
     Track,
@@ -58,6 +59,7 @@ def rank(
     lyrics: tuple[Lyrics, ...] | None = None,
     classifier: Classifier = no_sadness,
     weights: float = 0.5,
+    overrides: tuple[Override, ...] = (),
 ) -> Ranking:
     """Monta o Ranking de um snapshot em memória.
 
@@ -68,7 +70,7 @@ def rank(
     return build_ranking(
         Snapshot(tracks=tracks, musical_attributes=musical, lyrics=lyrics),
         classifier=classifier,
-        overrides=(),
+        overrides=overrides,
         weights=weights,
     )
 

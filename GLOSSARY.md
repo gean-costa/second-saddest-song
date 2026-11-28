@@ -23,7 +23,7 @@ A Track que representa uma Song: a do lançamento de estúdio original mais anti
 _Avoid_: Versão principal, master
 
 **Override**:
-Uma decisão manual, com motivo registrado, que força a inclusão, a exclusão ou a classificação como instrumental de uma Song específica, prevalecendo sobre as regras automáticas.
+Uma decisão manual, com motivo registrado, que prevalece sobre as regras automáticas: força a inclusão de uma Track que as regras excluíram, ou a exclusão ou a classificação como instrumental de uma Song específica.
 
 **Era**:
 A fase da banda à qual uma Song pertence, definida por quem canta (Chester Bennington ou Emily Armstrong), não pelo ano de lançamento.

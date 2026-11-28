@@ -98,6 +98,7 @@ class ExclusionReason(StrEnum):
     INTRO_OR_INTERLUDE = "intro ou interlúdio"
     INSTRUMENTAL = "instrumental"
     NO_SIGNAL = "sem Musical Signal nem Lyrical Signal"
+    OVERRIDE = "Override"
 
     @property
     def describes_recording(self) -> bool:
@@ -111,6 +112,35 @@ class ExclusionReason(StrEnum):
         return self in (ExclusionReason.LIVE, ExclusionReason.REMIX, ExclusionReason.DEMO)
 
 
+class OverrideAction(StrEnum):
+    INCLUDE = "include"
+    EXCLUDE = "exclude"
+    INSTRUMENTAL = "instrumental"
+
+
+@dataclass(frozen=True)
+class Override:
+    """Uma correção manual, com motivo, que prevalece sobre as regras automáticas.
+
+    Identifica a Song pelo título (comparado já normalizado) ou por um ID de Track.
+    """
+
+    action: OverrideAction
+    reason: str
+    title: str | None = None
+    track_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.title is None) == (self.track_id is None):
+            raise ValueError("Um Override identifica a Song por `title` ou por `track_id` (exatamente um dos dois).")
+        if not self.reason.strip():
+            raise ValueError("Um Override precisa de `reason`.")
+
+    @property
+    def target(self) -> str:
+        return f'"{self.title}"' if self.title is not None else f"Track {self.track_id}"
+
+
 @dataclass(frozen=True)
 class Exclusion:
     """Uma Track que ficou fora do Catalogue (ou uma Song que ficou fora do
@@ -118,3 +148,8 @@ class Exclusion:
 
     track: Track
     reason: ExclusionReason
+    override_reason: str | None = None  # o motivo escrito, quando a exclusão veio de um Override
+
+    @property
+    def description(self) -> str:
+        return f"{self.reason}: {self.override_reason}" if self.override_reason else str(self.reason)

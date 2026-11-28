@@ -13,7 +13,16 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from second_saddest_song.config import ARTIST_NAME
-from second_saddest_song.model import Era, Exclusion, ExclusionReason, Song, Track, isrc_key
+from second_saddest_song.model import (
+    Era,
+    Exclusion,
+    ExclusionReason,
+    Override,
+    OverrideAction,
+    Song,
+    Track,
+    isrc_key,
+)
 
 # A primeira gravação com Emily Armstrong ("The Emptiness Machine") saiu nesta data.
 # Toda inédita da época do Chester ("Lost", "Friendly Fire") foi lançada antes dela,
@@ -155,16 +164,58 @@ def _own_exclusion_reason(track: Track) -> ExclusionReason | None:
     return None
 
 
+def override_matches_track(override: Override, track: Track) -> bool:
+    if override.track_id is not None:
+        return override.track_id == track.id
+    assert override.title is not None
+    return grouping_title(override.title) == grouping_title(track.title)
+
+
+def override_matches_song(override: Override, song: Song) -> bool:
+    return any(override_matches_track(override, track) for track in song.tracks)
+
+
+def matching_overrides(
+    overrides: Iterable[Override], actions: Iterable[OverrideAction], matches: Callable[[Override], bool]
+) -> list[Override]:
+    """Os Overrides com uma das ações que valem para o alvo, na ordem do arquivo."""
+    wanted = set(actions)
+    return [o for o in overrides if o.action in wanted and matches(o)]
+
+
+# Os Overrides que tiram uma Song, e o motivo com que ela vai para as exclusões.
+_SONG_REMOVING_ACTIONS = {
+    OverrideAction.EXCLUDE: ExclusionReason.OVERRIDE,
+    OverrideAction.INSTRUMENTAL: ExclusionReason.INSTRUMENTAL,
+}
+
+
 @dataclass(frozen=True)
 class Catalogue:
     """As Songs elegíveis e as Tracks que ficaram de fora, com o motivo."""
 
     songs: tuple[Song, ...]
     exclusions: tuple[Exclusion, ...]
+    applied_overrides: frozenset[Override] = frozenset()
 
 
-def build_catalogue(tracks: Iterable[Track]) -> Catalogue:
+def build_catalogue(tracks: Iterable[Track], overrides: Sequence[Override] = ()) -> Catalogue:
+    """As regras do Catalogue, com os Overrides prevalecendo sobre elas.
+
+    `include` traz de volta uma Track que as regras tinham excluído. `exclude`
+    tira uma Song, e `instrumental` a classifica como instrumental (mesmo que ela
+    tenha letra); nos dois casos, ela vai para as exclusões com o motivo escrito.
+    """
     tracks = list(tracks)
+    applied: set[Override] = set()
+
+    def included_by_override(track: Track) -> bool:
+        matching = matching_overrides(
+            overrides, [OverrideAction.INCLUDE], lambda o: override_matches_track(o, track)
+        )
+        applied.update(matching)
+        return bool(matching)
+
     own_reasons = {track.id: _own_exclusion_reason(track) for track in tracks}
 
     # Mesmo ISRC = mesma gravação. Um motivo que descreve a gravação (ao vivo,
@@ -184,15 +235,35 @@ def build_catalogue(tracks: Iterable[Track]) -> Catalogue:
     for track in tracks:
         isrc = isrc_key(track.isrc)
         reason = own_reasons[track.id] or (inherited.get(isrc) if isrc else None)
+        if reason is not None and included_by_override(track):
+            reason = None
         if reason is None:
             included.append(track)
         else:
             exclusions.append(Exclusion(track=track, reason=reason))
 
-    songs = [_song(group) for group in _group_into_songs(included)]
+    songs: list[Song] = []
+    for group in _group_into_songs(included):
+        song = _song(group)
+        removing = matching_overrides(
+            overrides, _SONG_REMOVING_ACTIONS, lambda o: override_matches_song(o, song)
+        )
+        if removing:
+            applied.update(removing)
+            first = removing[0]
+            exclusions.append(
+                Exclusion(
+                    song.canonical_track,
+                    _SONG_REMOVING_ACTIONS[first.action],
+                    override_reason=first.reason,
+                )
+            )
+            continue
+        songs.append(song)
     return Catalogue(
         songs=tuple(sorted(songs, key=lambda s: (grouping_title(s.title), s.title))),
         exclusions=tuple(sorted(exclusions, key=lambda e: (e.track.title, e.track.id))),
+        applied_overrides=frozenset(applied),
     )
 
 
