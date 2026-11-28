@@ -53,6 +53,25 @@ O pipeline completo, descrito na spec ([#1](https://github.com/gean-costa/second
 
    As inéditas de estúdio lançadas depois ("Lost", "Friendly Fire") continuam.
    Toda exclusão aparece no relatório com o motivo.
+
+   Como as regras funcionam:
+   - **Agrupamento em Songs:** Tracks com o mesmo título normalizado ou o mesmo
+     ISRC são uma Song só. O título normalizado ignora sufixos de edição, como
+     "Remastered", "2007 Remaster", "Deluxe" e "Bonus Track".
+   - **Exclusão herdada:** uma Track com o mesmo ISRC de uma Track excluída
+     como ao vivo, remix ou demo é a mesma gravação, então herda a exclusão. É o
+     caso dos remixes do *Reanimation* reeditados no *Hybrid Theory (20th
+     Anniversary Edition)*. Os motivos que dizem respeito só ao lançamento (outro
+     artista principal, *Collision Course*) não passam adiante. Por isso, uma
+     música que também saiu numa trilha sonora continua no Catalogue.
+   - **Canonical Track:** a de data mais antiga. Datas vagas (só o ano ou o mês)
+     ficam para o fim do período, e, quando duas Tracks saem no mesmo dia, o
+     álbum vence o single.
+   - **Era:** a primeira gravação com Emily Armstrong, "The Emptiness Machine",
+     saiu em 05/09/2024, e todas as inéditas da época do Chester saíram antes
+     disso. Por isso, a data da Canonical Track separa as Eras. Uma inédita do
+     Chester lançada depois dessa data cairia na Era da Emily; casos assim se
+     resolvem por Override.
 3. **Musical Signal**: a média de `(1 − valence)` e `(1 − energy)`. Uma Song
    triste tem valence baixa **e** energy baixa, enquanto uma Song raivosa tem
    valence baixa e energy alta.
@@ -96,6 +115,8 @@ src/second_saddest_song/
 ├── config.py    # artista, caminhos locais, credenciais do .env
 ├── spotify.py   # coleta no Spotify: autenticação, paginação, retry
 ├── store.py     # SQLite com as respostas brutas e o loader do snapshot
+├── model.py     # tipos do domínio: Track, Song, Era, Exclusion, Snapshot
+├── catalogue.py # regras do Catalogue: exclusões, agrupamento, Canonical Track, Era
 ├── ranking.py   # núcleo: build_ranking(snapshot, classifier, overrides, weights)
 └── report.py    # gera o report.md a partir do Ranking
 ```
@@ -180,7 +201,7 @@ O projeto é construído em fatias verticais, uma issue por fatia:
 | Issue | Fatia | Estado |
 |---|---|---|
 | [#2](https://github.com/gean-costa/second-saddest-song/issues/2) | Esqueleto: catálogo do Spotify até o `report.md` | ✅ |
-| [#3](https://github.com/gean-costa/second-saddest-song/issues/3) | Regras do Catalogue: deduplicação, Canonical Track, exclusões, Era | ⏳ |
+| [#3](https://github.com/gean-costa/second-saddest-song/issues/3) | Regras do Catalogue: deduplicação, Canonical Track, exclusões, Era | ✅ |
 | [#4](https://github.com/gean-costa/second-saddest-song/issues/4) | Musical Signal via ReccoBeats | ⏳ |
 | [#5](https://github.com/gean-costa/second-saddest-song/issues/5) | Lyrical Signal via LRCLIB e modelo de emoção | ⏳ |
 | [#6](https://github.com/gean-costa/second-saddest-song/issues/6) | Sadness Score, Partial Score e a Second Saddest Song | ⏳ |
@@ -188,8 +209,8 @@ O projeto é construído em fatias verticais, uma issue por fatia:
 | [#8](https://github.com/gean-costa/second-saddest-song/issues/8) | Overrides: correções manuais com motivo | ⏳ |
 | [#9](https://github.com/gean-costa/second-saddest-song/issues/9) | Sensibilidade aos pesos e comparação com a lista de referência | ⏳ |
 
-Hoje, o `report.md` lista as Songs encontradas, com as Tracks de título idêntico
-agrupadas, mas ainda sem filtros nem Sadness Score.
+Hoje, o `report.md` lista as Songs do Catalogue com a Era e a Canonical Track de
+cada uma, além das Tracks excluídas com o motivo. Ainda não há Sadness Score.
 
 ## Documentação relacionada
 

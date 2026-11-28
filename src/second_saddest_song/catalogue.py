@@ -1,0 +1,198 @@
+"""Regras do Catalogue: das Tracks brutas do Spotify às Songs elegíveis.
+
+- Exclui as Tracks que não são composições de estúdio do Linkin Park.
+- Agrupa as Tracks restantes em Songs (título normalizado e, de apoio, ISRC).
+- Escolhe a Canonical Track: a de lançamento mais antigo dentro da Song.
+- Atribui a Era de cada Song.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+
+from second_saddest_song.config import ARTIST_NAME
+from second_saddest_song.model import Era, Exclusion, ExclusionReason, Song, Track
+
+# A primeira gravação com Emily Armstrong ("The Emptiness Machine") saiu nesta data.
+# Toda inédita da época do Chester ("Lost", "Friendly Fire") foi lançada antes dela,
+# então a data da Canonical Track separa quem canta. Uma inédita do Chester lançada
+# depois dela seria marcada como Era da Emily: esse caso se resolve por Override.
+EMILY_ERA_START = "2024-09-05"
+
+# Qualificadores que só marcam a edição, não a composição: "(Remastered 2020)",
+# "- 2007 Remaster", "(Radio Edit)" etc.
+_EDITION_QUALIFIER = re.compile(
+    r"remaster|deluxe|bonus track|radio edit|single version|album version", re.IGNORECASE
+)
+# Um qualificador é o que vem entre parênteses/colchetes ou depois de " - ".
+_QUALIFIER = re.compile(r"\s*(?:\(([^)]*)\)|\[([^\]]*)\]|\s-\s(.*)$)")
+
+
+def _qualifier_text(match: re.Match[str]) -> str:
+    return next(group for group in match.groups() if group is not None)
+
+
+def _qualifiers(title: str) -> list[str]:
+    return [_qualifier_text(match) for match in _QUALIFIER.finditer(title)]
+
+
+def display_title(title: str) -> str:
+    """O título da Song: o da Track sem os qualificadores de edição."""
+
+    def strip(match: re.Match[str]) -> str:
+        return "" if _EDITION_QUALIFIER.search(_qualifier_text(match)) else match.group(0)
+
+    return _QUALIFIER.sub(strip, title).strip()
+
+
+def grouping_title(title: str) -> str:
+    """A chave de agrupamento: o título da Song sem diferenças de caixa e espaços."""
+    text = display_title(title).casefold().replace("’", "'")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _isrc_key(track: Track) -> str | None:
+    return track.isrc.strip().upper() if track.isrc else None
+
+
+def _release_sort_key(track: Track) -> tuple[str, int, str]:
+    """Data mais antiga primeiro; na mesma data, álbum antes de single; depois o ID.
+
+    Datas com precisão de ano ou mês ("2003", "2003-03") vão para o fim do
+    período, para que uma compilação com data vaga não vença a data exata.
+    """
+    parts = track.release_date.split("-")
+    padded = "-".join(parts + ["99"] * (3 - len(parts)))
+    return (padded, 0 if track.album_type == "album" else 1, track.id)
+
+
+def _has_word(texts: Iterable[str], pattern: str) -> bool:
+    regex = re.compile(rf"\b(?:{pattern})\b", re.IGNORECASE)
+    return any(regex.search(text) for text in texts)
+
+
+def _title_or_album_marked(track: Track, title_marker: str, album_marker: str) -> bool:
+    """Um qualificador do título ou o nome do álbum contém o marcador."""
+    return _has_word(_qualifiers(track.title), title_marker) or _has_word(
+        [track.album_name], album_marker
+    )
+
+
+@dataclass(frozen=True)
+class _Rule:
+    reason: ExclusionReason
+    applies: Callable[[Track], bool]
+
+
+# A ordem importa: a primeira regra que se aplica dá o motivo.
+_EXCLUSION_RULES: Sequence[_Rule] = (
+    _Rule(
+        ExclusionReason.COLLISION_COURSE,
+        lambda t: _has_word([t.album_name], "collision course"),
+    ),
+    _Rule(
+        ExclusionReason.NOT_MAIN_ARTIST,
+        lambda t: t.album_group == "appears_on" or t.artists[:1] != (ARTIST_NAME,),
+    ),
+    _Rule(ExclusionReason.LIVE, lambda t: _title_or_album_marked(t, "live", "live")),
+    _Rule(
+        ExclusionReason.REMIX,
+        lambda t: _title_or_album_marked(t, "remix|reanimation", "remix(?:es)?|reanimation"),
+    ),
+    _Rule(
+        ExclusionReason.DEMO,
+        lambda t: _title_or_album_marked(t, "demo|lpu", "demos?|lpu|lp underground"),
+    ),
+)
+_RULE_ORDER = {rule.reason: position for position, rule in enumerate(_EXCLUSION_RULES)}
+
+
+def _own_exclusion_reason(track: Track) -> ExclusionReason | None:
+    for rule in _EXCLUSION_RULES:
+        if rule.applies(track):
+            return rule.reason
+    return None
+
+
+@dataclass(frozen=True)
+class Catalogue:
+    """As Songs elegíveis e as Tracks que ficaram de fora, com o motivo."""
+
+    songs: tuple[Song, ...]
+    exclusions: tuple[Exclusion, ...]
+
+
+def build_catalogue(tracks: Iterable[Track]) -> Catalogue:
+    tracks = list(tracks)
+    own_reasons = {track.id: _own_exclusion_reason(track) for track in tracks}
+
+    # Mesmo ISRC = mesma gravação. Um motivo que descreve a gravação (ao vivo,
+    # remix, demo) vale para toda cópia dela, mesmo sem marcador. Um motivo que
+    # descreve o lançamento (outro artista, Collision Course) não se propaga.
+    inherited: dict[str, ExclusionReason] = {}
+    for track in tracks:
+        reason, isrc = own_reasons[track.id], _isrc_key(track)
+        if reason is None or isrc is None or not reason.describes_recording:
+            continue
+        current = inherited.get(isrc)
+        if current is None or _RULE_ORDER[reason] < _RULE_ORDER[current]:
+            inherited[isrc] = reason
+
+    exclusions: list[Exclusion] = []
+    included: list[Track] = []
+    for track in tracks:
+        isrc = _isrc_key(track)
+        reason = own_reasons[track.id] or (inherited.get(isrc) if isrc else None)
+        if reason is None:
+            included.append(track)
+        else:
+            exclusions.append(Exclusion(track=track, reason=reason))
+
+    songs = [_song(group) for group in _group_into_songs(included)]
+    return Catalogue(
+        songs=tuple(sorted(songs, key=lambda s: (grouping_title(s.title), s.title))),
+        exclusions=tuple(sorted(exclusions, key=lambda e: (e.track.title, e.track.id))),
+    )
+
+
+def _group_into_songs(tracks: Sequence[Track]) -> list[list[Track]]:
+    """Tracks com o mesmo título de agrupamento ou o mesmo ISRC são a mesma Song.
+
+    As duas chaves são transitivas (union-find): se A e B têm o mesmo título e
+    B e C o mesmo ISRC, as três ficam juntas.
+    """
+    representative: dict[str, str] = {}
+
+    def root(key: str) -> str:
+        representative.setdefault(key, key)
+        while representative[key] != key:
+            representative[key] = representative[representative[key]]
+            key = representative[key]
+        return key
+
+    def song_keys(track: Track) -> list[str]:
+        isrc = _isrc_key(track)
+        return [f"title:{grouping_title(track.title)}"] + ([f"isrc:{isrc}"] if isrc else [])
+
+    for track in tracks:
+        first, *rest = song_keys(track)
+        for key in rest:
+            representative[root(key)] = root(first)
+
+    groups: dict[str, list[Track]] = {}
+    for track in tracks:
+        groups.setdefault(root(song_keys(track)[0]), []).append(track)
+    return list(groups.values())
+
+
+def _song(tracks: list[Track]) -> Song:
+    ordered = tuple(sorted(tracks, key=_release_sort_key))
+    canonical = ordered[0]
+    return Song(
+        title=display_title(canonical.title),
+        canonical_track=canonical,
+        tracks=ordered,
+        era=Era.EMILY if _release_sort_key(canonical)[0] >= EMILY_ERA_START else Era.CHESTER,
+    )

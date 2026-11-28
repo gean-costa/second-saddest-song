@@ -1,0 +1,69 @@
+"""Os tipos do domínio, com os nomes do GLOSSARY.md."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+
+class Era(StrEnum):
+    """A fase da banda, definida por quem canta."""
+
+    CHESTER = "Chester Bennington"
+    EMILY = "Emily Armstrong"
+
+
+@dataclass(frozen=True)
+class Track:
+    """Uma gravação publicada no Spotify (um item de um álbum)."""
+
+    id: str
+    title: str
+    isrc: str | None
+    release_date: str
+    album_id: str
+    album_name: str
+    album_type: str
+    album_group: str
+    artists: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """Tudo o que foi coletado, montado em memória a partir do Store."""
+
+    tracks: tuple[Track, ...] = ()
+
+
+@dataclass(frozen=True)
+class Song:
+    """Uma composição, contada uma vez só, com todas as Tracks que a representam."""
+
+    title: str
+    canonical_track: Track
+    tracks: tuple[Track, ...]
+    era: Era
+
+
+class ExclusionReason(StrEnum):
+    """Por que uma Track ficou fora do Catalogue."""
+
+    COLLISION_COURSE = "Collision Course"
+    NOT_MAIN_ARTIST = "Linkin Park não é o artista principal"
+    LIVE = "ao vivo"
+    REMIX = "remix"
+    DEMO = "demo"
+
+    @property
+    def describes_recording(self) -> bool:
+        """Se o motivo é da gravação (vale para toda cópia com o mesmo ISRC)
+        ou só do lançamento em que ela apareceu."""
+        return self in (ExclusionReason.LIVE, ExclusionReason.REMIX, ExclusionReason.DEMO)
+
+
+@dataclass(frozen=True)
+class Exclusion:
+    """Uma Track que ficou fora do Catalogue, com o motivo."""
+
+    track: Track
+    reason: ExclusionReason

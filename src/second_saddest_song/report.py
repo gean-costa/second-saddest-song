@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 from second_saddest_song.config import ARTIST_NAME
 from second_saddest_song.ranking import Ranking
 
@@ -11,26 +13,41 @@ def _cell(text: str) -> str:
 
 
 def render_report(ranking: Ranking) -> str:
-    track_count = sum(len(song.tracks) for song in ranking.songs)
+    eras = Counter(song.era for song in ranking.songs)
     lines = [
         f"# Second Saddest Song: {ARTIST_NAME}",
         "",
-        "> Esqueleto: o Catalogue ainda não foi filtrado nem pontuado. "
-        "Ainda não há Sadness Score.",
+        "> Ainda não há Sadness Score: as Songs estão em ordem alfabética.",
         "",
-        f"- Songs: {len(ranking.songs)}",
-        f"- Tracks: {track_count}",
+        f"- Songs no Catalogue: {len(ranking.songs)}",
+        *(f"  - Era {era}: {count}" for era, count in sorted(eras.items())),
+        f"- Tracks excluídas: {len(ranking.exclusions)}",
         "",
         "## Songs",
         "",
-        "| # | Song | Tracks | Álbuns |",
-        "|---|------|--------|--------|",
+        "| # | Song | Era | Canonical Track | Tracks |",
+        "|---|------|-----|-----------------|--------|",
     ]
     for position, song in enumerate(ranking.songs, start=1):
-        albums = sorted({track.album_name for track in song.tracks})
+        canonical = song.canonical_track
         lines.append(
-            f"| {position} | {_cell(song.title)} | {len(song.tracks)} "
-            f"| {_cell('; '.join(albums))} |"
+            f"| {position} | {_cell(song.title)} | {song.era} "
+            f"| {_cell(canonical.album_name)} ({canonical.release_date}) "
+            f"| {len(song.tracks)} |"
+        )
+
+    lines += [
+        "",
+        "## Exclusões",
+        "",
+        "| Track | Álbum | Motivo |",
+        "|-------|-------|--------|",
+    ]
+    for exclusion in ranking.exclusions:
+        track = exclusion.track
+        lines.append(
+            f"| {_cell(track.title)} | {_cell(track.album_name)} ({track.release_date}) "
+            f"| {_cell(exclusion.reason)} |"
         )
     lines.append("")
     return "\n".join(lines)
