@@ -53,15 +53,37 @@ def grouping_title(title: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _release_sort_key(track: Track) -> tuple[str, int, str]:
-    """Data mais antiga primeiro; na mesma data, álbum antes de single; depois o ID.
+_UNKNOWN_DATE = ("9999", "99", "99")
 
-    Datas com precisão de ano ou mês ("2003", "2003-03") vão para o fim do
-    período, para que uma compilação com data vaga não vença a data exata.
+
+def _date_parts(release_date: str) -> tuple[str, ...]:
+    """As partes da data ("2003-03" vira ("2003", "03")); sem data, um "fim dos tempos"."""
+    return tuple(release_date.split("-")) if release_date.strip() else _UNKNOWN_DATE
+
+
+def _padded_date(release_date: str) -> str:
+    """A data com as partes que faltam no fim do período ("2003" vira "2003-99-99")."""
+    parts = _date_parts(release_date)
+    return "-".join(parts + ("99",) * (3 - len(parts)))
+
+
+def _by_release(tracks: Sequence[Track]) -> list[Track]:
+    """Ordena as Tracks de uma Song do lançamento original para o mais recente.
+
+    As datas são comparadas na menor precisão presente no grupo: se alguma tem
+    só o ano ("2000"), "2000" e "2000-10-24" empatam, porque não dá para saber
+    qual veio antes. No empate, o álbum vence o single; depois decidem a data
+    completa (as vagas vão para o fim do período) e o ID. Uma Track sem data
+    vai para o fim e não reduz a precisão do grupo.
     """
-    parts = track.release_date.split("-")
-    padded = "-".join(parts + ["99"] * (3 - len(parts)))
-    return (padded, 0 if track.album_type == "album" else 1, track.id)
+    precision = min(len(_date_parts(t.release_date)) for t in tracks)
+
+    def key(track: Track) -> tuple[str, int, str, str]:
+        coarse = "-".join(_date_parts(track.release_date)[:precision])
+        album_first = 0 if track.album_type == "album" else 1
+        return (coarse, album_first, _padded_date(track.release_date), track.id)
+
+    return sorted(tracks, key=key)
 
 
 def _has_word(texts: Iterable[str], pattern: str) -> bool:
@@ -74,6 +96,9 @@ def _title_or_album_marked(track: Track, title_marker: str, album_marker: str) -
     return _has_word(_qualifiers(track.title), title_marker) or _has_word(
         [track.album_name], album_marker
     )
+
+
+_VOCALS_OR_INSTRUMENTAL_ONLY = r"a ?cc?app?ellas?|instrumentals?"
 
 
 @dataclass(frozen=True)
@@ -100,6 +125,15 @@ _EXCLUSION_RULES: Sequence[_Rule] = (
     _Rule(
         ExclusionReason.DEMO,
         lambda t: _title_or_album_marked(t, "demo|lpu", "demos?|lpu|lp underground"),
+    ),
+    # Versões só com a voz ou só com o instrumental de uma Song que já existe.
+    # Uma instrumental original sem marcador ("Session") continua no Catalogue;
+    # ela sai do Ranking por não ter letra (#5).
+    _Rule(
+        ExclusionReason.VOCALS_OR_INSTRUMENTAL_ONLY,
+        lambda t: _title_or_album_marked(
+            t, _VOCALS_OR_INSTRUMENTAL_ONLY, _VOCALS_OR_INSTRUMENTAL_ONLY
+        ),
     ),
 )
 _RULE_ORDER = {rule.reason: position for position, rule in enumerate(_EXCLUSION_RULES)}
@@ -184,11 +218,11 @@ def _group_into_songs(tracks: Sequence[Track]) -> list[list[Track]]:
 
 
 def _song(tracks: list[Track]) -> Song:
-    ordered = tuple(sorted(tracks, key=_release_sort_key))
+    ordered = tuple(_by_release(tracks))
     canonical = ordered[0]
     return Song(
         title=display_title(canonical.title),
         canonical_track=canonical,
         tracks=ordered,
-        era=Era.EMILY if _release_sort_key(canonical)[0] >= EMILY_ERA_START else Era.CHESTER,
+        era=Era.EMILY if _padded_date(canonical.release_date) >= EMILY_ERA_START else Era.CHESTER,
     )

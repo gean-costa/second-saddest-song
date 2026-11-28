@@ -48,6 +48,7 @@ O pipeline completo, descrito na spec ([#1](https://github.com/gean-costa/second
 2. **Montagem do Catalogue.** As Tracks viram Songs únicas, cada uma com a sua
    Canonical Track. Ficam de fora:
    - versões ao vivo, remixes (incluindo *Reanimation*), demos e LPU;
+   - versões a cappella e instrumentais de Songs que já existem;
    - *Collision Course* e faixas em que Linkin Park não é o artista principal;
    - instrumentais, intros e interlúdios.
 
@@ -64,9 +65,10 @@ O pipeline completo, descrito na spec ([#1](https://github.com/gean-costa/second
      Anniversary Edition)*. Os motivos que dizem respeito só ao lançamento (outro
      artista principal, *Collision Course*) não passam adiante. Por isso, uma
      música que também saiu numa trilha sonora continua no Catalogue.
-   - **Canonical Track:** a de data mais antiga. Datas vagas (só o ano ou o mês)
-     ficam para o fim do período, e, quando duas Tracks saem no mesmo dia, o
-     álbum vence o single.
+   - **Canonical Track:** a de data mais antiga. Se alguma Track do grupo tem
+     data vaga (só o ano ou o mês), as datas são comparadas nessa precisão: o
+     *Hybrid Theory*, com data `2000`, empata com um single de `2000-10-24`.
+     No empate, o álbum vence o single.
    - **Era:** a primeira gravação com Emily Armstrong, "The Emptiness Machine",
      saiu em 05/09/2024, e todas as inéditas da época do Chester saíram antes
      disso. Por isso, a data da Canonical Track separa as Eras. Uma inédita do

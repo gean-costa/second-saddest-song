@@ -75,11 +75,17 @@ class ExclusionReason(StrEnum):
     LIVE = "ao vivo"
     REMIX = "remix"
     DEMO = "demo"
+    VOCALS_OR_INSTRUMENTAL_ONLY = "a cappella ou instrumental"
 
     @property
     def describes_recording(self) -> bool:
         """Se o motivo é da gravação (vale para toda cópia com o mesmo ISRC)
-        ou só do lançamento em que ela apareceu."""
+        ou só do lançamento em que ela apareceu.
+
+        A cappella e instrumental não se propagam: toda versão assim já vem
+        marcada no título ou no álbum, e uma instrumental com o ISRC da original
+        por erro de cadastro tiraria a original do Catalogue.
+        """
         return self in (ExclusionReason.LIVE, ExclusionReason.REMIX, ExclusionReason.DEMO)
 
 

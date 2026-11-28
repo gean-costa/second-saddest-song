@@ -109,7 +109,7 @@ def test_a_soundtrack_appearance_does_not_take_the_original_song_out() -> None:
     assert exclusion_reasons(ranking) == {"New Divide": "Linkin Park não é o artista principal"}
 
 
-def test_canonical_track_ignores_vague_dates_and_prefers_the_album_on_a_tie() -> None:
+def test_a_compilation_with_a_vague_date_does_not_beat_the_album_and_the_album_beats_the_single() -> None:
     ranking = rank(
         track("Faint", "Some Compilation", "2003", track_id="vague"),
         track("Faint", "Faint", "2003-03-25", album_type="single", album_group="single", track_id="single"),
@@ -120,3 +120,49 @@ def test_canonical_track_ignores_vague_dates_and_prefers_the_album_on_a_tie() ->
     assert song_titles(ranking) == ["Faint"]
     assert ranking.songs[0].canonical_track.id == "album"
     assert {t.id for t in ranking.songs[0].tracks} == {"vague", "single", "album", "radio"}
+
+
+def test_an_album_with_only_a_year_is_not_beaten_by_a_single_from_that_year() -> None:
+    ranking = rank(
+        track("One Step Closer", "One Step Closer", "2000-10-24", album_type="single", album_group="single", track_id="single"),
+        track("One Step Closer", "Hybrid Theory", "2000", track_id="album"),
+        track("One Step Closer (2020 Remaster)", "Hybrid Theory (20th Anniversary Edition)", "2020-10-09", track_id="remaster"),
+    )
+
+    assert ranking.songs[0].canonical_track.id == "album"
+
+
+def test_a_cappella_and_instrumental_versions_are_excluded_and_the_original_stays() -> None:
+    ranking = rank(
+        track("Burn It Down", "LIVING THINGS", "2012-06-19"),
+        track("Burn It Down", "LIVING THINGS: Acapellas and Instrumentals", "2012-06-19"),
+        track("Friendly Fire", "Friendly Fire", "2024-02-23", album_type="single", album_group="single"),
+        track("Friendly Fire (A Cappella)", "Friendly Fire: A Cappella + Instrumental", "2024-03-29", album_type="single", album_group="single"),
+        track("Friendly Fire (Instrumental)", "Friendly Fire: A Cappella + Instrumental", "2024-03-29", album_type="single", album_group="single"),
+        track("Session", "Meteora", "2003-03-25"),
+    )
+
+    assert song_titles(ranking) == ["Burn It Down", "Friendly Fire", "Session"]
+    assert sorted(exclusion_reasons(ranking).items()) == [
+        ("Burn It Down", "a cappella ou instrumental"),
+        ("Friendly Fire (A Cappella)", "a cappella ou instrumental"),
+        ("Friendly Fire (Instrumental)", "a cappella ou instrumental"),
+    ]
+
+
+def test_an_instrumental_mislabelled_with_the_original_isrc_does_not_take_the_original_out() -> None:
+    ranking = rank(
+        track("Burn It Down", "LIVING THINGS", "2012-06-19", isrc="USWB11200001"),
+        track("Burn It Down", "LIVING THINGS: Acapellas and Instrumentals", "2012-06-19", isrc="USWB11200001"),
+    )
+
+    assert song_titles(ranking) == ["Burn It Down"]
+
+
+def test_a_track_without_release_date_does_not_become_the_canonical_track() -> None:
+    ranking = rank(
+        track("Numb", "Unknown Compilation", "", track_id="undated"),
+        track("Numb", "Meteora", "2003-03-25", track_id="meteora"),
+    )
+
+    assert ranking.songs[0].canonical_track.id == "meteora"
