@@ -1,0 +1,57 @@
+"""Configuração: o artista, os caminhos locais e as credenciais do `.env`."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+ARTIST_ID = "6XyY86QOPPrYVGvF9ch6wz"  # Linkin Park no Spotify
+ARTIST_NAME = "Linkin Park"
+
+ROOT = Path(__file__).resolve().parents[2]  # raiz do repositório (layout src/)
+DATA_DIR = ROOT / "data"
+DB_PATH = DATA_DIR / "second_saddest_song.sqlite3"
+REPORT_PATH = ROOT / "report.md"
+ENV_PATH = ROOT / ".env"
+
+
+class MissingCredentials(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class SpotifyCredentials:
+    client_id: str
+    client_secret: str
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """Lê um `.env` simples (`CHAVE=valor`, com `#` para comentários)."""
+    values: dict[str, str] = {}
+    if not path.exists():
+        return values
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def spotify_credentials(env_path: Path = ENV_PATH) -> SpotifyCredentials:
+    """Credenciais do Spotify: variáveis de ambiente têm prioridade sobre o `.env`."""
+    file_values = read_env_file(env_path)
+
+    def get(key: str) -> str:
+        return os.environ.get(key) or file_values.get(key, "")
+
+    client_id = get("SPOTIFY_CLIENT_ID")
+    client_secret = get("SPOTIFY_CLIENT_SECRET")
+    if not client_id or not client_secret:
+        raise MissingCredentials(
+            "SPOTIFY_CLIENT_ID e SPOTIFY_CLIENT_SECRET não encontrados. "
+            "Siga docs/spotify-setup.md para criar o app e preencher o .env."
+        )
+    return SpotifyCredentials(client_id=client_id, client_secret=client_secret)

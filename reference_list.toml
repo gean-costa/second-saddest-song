@@ -1,0 +1,17 @@
+# Lista de referência, fixada antes de qualquer execução com dados reais.
+# Sugerida pelo agente e aprovada pelo usuário (ver spec #1). Não editar
+# depois de ver um Ranking: ela existe para checar o Ranking, não o contrário.
+
+sad = [
+    "Leave Out All the Rest",
+    "One More Light",
+    "Shadow of the Day",
+    "Lost",
+    "My December",
+]
+
+not_sad = [
+    "Bleed It Out",
+    "Lying From You",
+    "Faint",
+]
